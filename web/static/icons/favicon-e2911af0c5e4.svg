@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<clipPath id="corners"><rect width="512" height="512" rx="112"/></clipPath>
+<g clip-path="url(#corners)"><svg width="512" height="512" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- The app icon. Edit this, then run `npm run icons` to regenerate every size.
+     Draw a full square without rounded corners; the script rounds them where needed.
+     Keep the mark inside the maskable safe zone: a circle of radius 204 around the centre. -->
+<!-- Five coloured threads come down from the top, fading to cream as they meet,
+     and carry on as one white thread that tapers to a point.
+     The field follows the app header band at the same 120° angle, from violet to a softer plum, so the pastel threads stand out. -->
+<defs>
+<linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="-46.8" y1="81.2" x2="558.8" y2="430.8"><stop stop-color="#5546e8"/><stop offset="1" stop-color="#a0428c"/></linearGradient>
+<linearGradient id="lav" gradientUnits="userSpaceOnUse" x1="0" y1="250.6" x2="0" y2="305"><stop stop-color="#c3b1f2"/><stop offset="1" stop-color="#f6f5f1"/></linearGradient>
+<linearGradient id="blue" gradientUnits="userSpaceOnUse" x1="0" y1="233.05" x2="0" y2="305"><stop stop-color="#85b7eb"/><stop offset="1" stop-color="#f6f5f1"/></linearGradient>
+<linearGradient id="green" gradientUnits="userSpaceOnUse" x1="0" y1="226.05" x2="0" y2="305"><stop stop-color="#5dcaa5"/><stop offset="1" stop-color="#f6f5f1"/></linearGradient>
+<linearGradient id="orange" gradientUnits="userSpaceOnUse" x1="0" y1="233.05" x2="0" y2="305"><stop stop-color="#f0b25c"/><stop offset="1" stop-color="#f6f5f1"/></linearGradient>
+<linearGradient id="pink" gradientUnits="userSpaceOnUse" x1="0" y1="250.6" x2="0" y2="305"><stop stop-color="#f2a3a3"/><stop offset="1" stop-color="#f6f5f1"/></linearGradient>
+</defs>
+<rect width="512" height="512" fill="url(#bg)"/>
+<g stroke-width="23" stroke-linecap="round" fill="none">
+<path d="M106 150 C106 233.4 243 240.7 243 305" stroke="url(#lav)"/>
+<path d="M181 100 C181 210.3 249.5 219.95 249.5 305" stroke="url(#blue)"/>
+<path d="M256 80 C256 201.05 256 211.6 256 305" stroke="url(#green)"/>
+<path d="M331 100 C331 210.3 262.5 219.95 262.5 305" stroke="url(#orange)"/>
+<path d="M406 150 C406 233.4 269 240.7 269 305" stroke="url(#pink)"/>
+</g>
+<path d="M231 303 H281 C280 360 270 410 265 434 A9 9 0 0 1 247 434 C242 410 232 360 231 303 Z" fill="#f6f5f1"/>
+</svg></g>
+</svg>
