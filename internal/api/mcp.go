@@ -1,0 +1,172 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/agusespa/loom/internal/store"
+)
+
+const mcpInstructions = `Loom holds the user's habits, a status for each habit on each day, and read-only copies of their goals.
+
+Dates are YYYY-MM-DD in the user's time zone. A tracker day starts at %02d:00 and runs until then the next morning, so something done after midnight belongs to the day before; get_week says which day is today. Weeks run Monday to Sunday.
+
+A plannable habit (say, a scheduled workout) can be planned, done or missed on a day and counts toward adherence: done / (done + missed). Any other habit is only ever done. A day with no status is blank. Archived habits keep their history but are left out of the week.
+
+Automations set most days from the user's calendar and apps. What you set counts as the user's own correction, as if they had tapped it in the app; automations only plan blank days and only close out planned ones, so they won't undo it.
+
+Goals are copied in from elsewhere and can't be changed here. Changes reach the user's phone on its next refresh.`
+
+// newMCPHandler serves the Model Context Protocol at /mcp.
+func newMCPHandler(s *store.Store, clock Clock) http.Handler {
+	server := newMCPServer(s, clock)
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
+		return server
+	}, &mcp.StreamableHTTPOptions{
+		Stateless:    true,
+		JSONResponse: true,
+		// The check rejects requests reaching a loopback address under another
+		// host name, which is exactly how a cloudflared on the same machine
+		// connects. The app is only exposed through Access instead.
+		DisableLocalhostProtection: true,
+		MaxRequestBodyBytes:        maxBody,
+	})
+}
+
+type weekArgs struct {
+	Date string `json:"date,omitempty" jsonschema:"any date in the week, YYYY-MM-DD; leave out for the current week"`
+}
+
+type daysArgs struct {
+	Status string `json:"status" jsonschema:"planned, done or missed"`
+	Before string `json:"before,omitempty" jsonschema:"only days strictly before this date, YYYY-MM-DD; leave out for all"`
+}
+
+type setDayArgs struct {
+	Date   string   `json:"date" jsonschema:"the tracker day, YYYY-MM-DD"`
+	Habit  string   `json:"habit" jsonschema:"habit key from list_habits, e.g. workout"`
+	Status string   `json:"status" jsonschema:"planned, done or missed; a habit that isn't plannable can only be done"`
+	OnlyIf []string `json:"only_if,omitempty" jsonschema:"set it only if the day's current status is one of these: blank (no status), planned, done or missed; leave out to always set it"`
+}
+
+type dayArgs struct {
+	Date  string `json:"date" jsonschema:"the tracker day, YYYY-MM-DD"`
+	Habit string `json:"habit" jsonschema:"habit key from list_habits, e.g. workout"`
+}
+
+type weekOut struct {
+	*store.Week
+	Today string `json:"today"`
+}
+
+type habitList struct {
+	Habits []store.Habit `json:"habits"`
+}
+
+type dayList struct {
+	Days []store.DayEntry `json:"days"`
+}
+
+func newMCPServer(s *store.Store, clock Clock) *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{Name: "loom", Version: "1"}, &mcp.ServerOptions{
+		Instructions: fmt.Sprintf(mcpInstructions, int(clock.DayStart.Hours())),
+	})
+	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)}
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:  "get_week",
+		Title: "Get week",
+		Description: "One week, Monday to Sunday, as the dashboard shows it: each habit's status on each day and who set it (app for the user, n8n for an automation), " +
+			"the week's done, missed and planned counts and adherence, last week's adherence, both goal lists, " +
+			"and streaks and adherence over the last 8 weeks. today is the current tracker day.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in weekArgs) (*mcp.CallToolResult, weekOut, error) {
+		today := clock.Today()
+		day := today
+		if in.Date != "" {
+			t, err := time.Parse(time.DateOnly, in.Date)
+			if err != nil {
+				return nil, weekOut{}, errors.New("date must be YYYY-MM-DD")
+			}
+			day = t
+		}
+		week, err := s.Week(ctx, mondayOf(day), today)
+		if err != nil {
+			return nil, weekOut{}, toolError("get week", err)
+		}
+		return nil, weekOut{week, today.Format(time.DateOnly)}, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "list_habits",
+		Title:       "List habits",
+		Description: "Every habit in dashboard order, archived ones included, with its key, name and whether it is plannable.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, habitList, error) {
+		habits, err := s.Habits(ctx)
+		return nil, habitList{Habits: habits}, toolError("list habits", err)
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "list_days",
+		Title:       "List days",
+		Description: "Every day with the given status across all habits, oldest first, optionally only before a date (e.g. sessions still planned before today).",
+		Annotations: readOnly,
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in daysArgs) (*mcp.CallToolResult, dayList, error) {
+		days, err := s.Days(ctx, in.Status, in.Before)
+		return nil, dayList{Days: days}, toolError("list days", err)
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:  "set_day",
+		Title: "Set day",
+		Description: "Set a habit's status on a day, replacing any status it had. With only_if it is set only when the current status is one of those; " +
+			"applied then says whether it was. Returns the day's status afterwards.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in setDayArgs) (*mcp.CallToolResult, dayResult, error) {
+		return writeDayTool(ctx, s, in.Habit, store.Day{Date: in.Date, Status: &in.Status}, in.OnlyIf)
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "clear_day",
+		Title:       "Clear day",
+		Description: "Remove a habit's status on a day, leaving it blank.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true), IdempotentHint: true, OpenWorldHint: new(false)},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in dayArgs) (*mcp.CallToolResult, dayResult, error) {
+		return writeDayTool(ctx, s, in.Habit, store.Day{Date: in.Date}, nil)
+	})
+	return server
+}
+
+// writeDayTool writes a day as the user: an assistant acts on their behalf,
+// so its changes are corrections like taps in the app.
+func writeDayTool(ctx context.Context, s *store.Store, habit string, d store.Day, onlyIf []string) (*mcp.CallToolResult, dayResult, error) {
+	applied, current, err := s.PutDay(ctx, habit, d, store.SourceApp, onlyIf...)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, dayResult{}, fmt.Errorf("no habit with key %q; list_habits gives the keys", habit)
+	}
+	if err != nil {
+		return nil, dayResult{}, toolError("write day", err)
+	}
+	return nil, dayResult{Date: d.Date, Habit: habit, Status: current, Applied: applied}, nil
+}
+
+// toolError passes validation errors to the model so it can correct its
+// call, and hides internal ones.
+func toolError(what string, err error) error {
+	if err == nil {
+		return nil
+	}
+	var verr *store.ValidationError
+	if errors.As(err, &verr) {
+		return err
+	}
+	log.Printf("mcp %s: %v", what, err)
+	return errors.New("internal error")
+}

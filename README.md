@@ -38,3 +38,30 @@ The tables are `STRICT` and carry their own checks (key and date formats, ranges
 | `DB_PATH` | `data/loom.db` | `/app/data/loom.db` in the image |
 | `TIMEZONE` | `Europe/Stockholm` | Decides which day is "today" |
 | `DAY_START_HOUR` | `5` | When the tracker day rolls over |
+
+## MCP
+
+AI assistants can read and correct your habit days through the Model Context Protocol at `/mcp` (Streamable HTTP):
+
+| Tool | Does |
+| --- | --- |
+| `get_week` | One week as the dashboard shows it, from any date in it (the current week by default), with today's tracker day. |
+| `list_habits` | Every habit, archived ones included. |
+| `list_days` | Days with a status, across habits, optionally before a date. |
+| `set_day` | Sets a habit's status on a day, optionally only if its current status is one of those given. |
+| `clear_day` | Leaves a habit's day blank. |
+
+What an assistant sets counts as your own correction (`source` `app`), as if you had tapped it in the app. Goals and habits can't be changed through it.
+
+Through the tunnel, Access stops requests before they reach the app. How a client gets through depends on where it runs.
+
+**Clients that can send headers** (MCP clients on your own machine, scripts): create an Access **service token**, add a policy with the **Service Auth** action that allows it, and send its `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers. For example, in Claude Code:
+
+```bash
+claude mcp add --transport http loom https://loom.example.com/mcp --header "CF-Access-Client-Id: <client id>" --header "CF-Access-Client-Secret: <client secret>"
+```
+
+**Assistants that connect from their own cloud** (web and phone apps) log in with OAuth and can't send a service token. Let Cloudflare Access be the OAuth server instead:
+
+1. In Zero Trust, edit the Access application and, under **Advanced settings**, turn on **Managed OAuth**. Under **Allowed redirect URIs**, add your assistant's OAuth callback URL, or it can't register (`redirect_uri is not allowed`). For Claude, these are `https://claude.ai/api/mcp/auth_callback` and `https://claude.com/api/mcp/auth_callback`.
+2. Add `https://loom.example.com/mcp` as a custom connector in your assistant, with any OAuth client fields left empty. You log in through your normal Access policy.

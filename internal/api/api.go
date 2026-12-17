@@ -1,5 +1,5 @@
 // Package api serves the write API (n8n and the app), the week endpoint the
-// app reads and the embedded frontend.
+// app reads, the MCP server at /mcp and the embedded frontend.
 package api
 
 import (
@@ -53,6 +53,7 @@ func New(s *store.Store, static fs.FS, clock Clock) http.Handler {
 	mux.Handle("DELETE /api/days/{date}/{habit}", deleteDayHandler(s))
 	mux.Handle("GET /api/goals/{list}", goalsHandler(s))
 	mux.Handle("PUT /api/goals/{list}", replaceGoalsHandler(s))
+	mux.Handle("/mcp", newMCPHandler(s, clock))
 	mux.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -91,7 +92,7 @@ func weekHandler(s *store.Store, clock Clock) http.HandlerFunc {
 			}
 			monday = t
 		} else {
-			monday = today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
+			monday = mondayOf(today)
 		}
 		week, err := s.Week(r.Context(), monday, today)
 		if err != nil {
@@ -103,6 +104,11 @@ func weekHandler(s *store.Store, clock Clock) http.HandlerFunc {
 			Today string `json:"today"`
 		}{week, today.Format(time.DateOnly)})
 	}
+}
+
+// mondayOf returns the Monday starting day's week.
+func mondayOf(day time.Time) time.Time {
+	return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
 }
 
 func habitsHandler(s *store.Store) http.HandlerFunc {
