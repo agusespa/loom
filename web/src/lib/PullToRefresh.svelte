@@ -43,8 +43,9 @@
 
 		const start = (e: TouchEvent) => {
 			const atTop = scrollY <= 0;
-			// Leave an open day menu alone: the pull would land under it.
-			const busy = refreshing || e.touches.length !== 1 || document.querySelector('[role="menu"]');
+			// Leave open dialogs and day menus alone: the pull would land under it.
+			const busy =
+				refreshing || e.touches.length !== 1 || document.querySelector('dialog[open], [role="menu"]');
 			startY = atTop && !busy ? e.touches[0].clientY : null;
 			startX = e.touches[0].clientX;
 		};

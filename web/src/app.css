@@ -768,15 +768,32 @@ footer .version {
 	place-items: center;
 	width: 44px;
 	height: 44px;
-	margin: -10px -12px -10px 0;
+	margin: -10px -5px -10px 0;
+	padding: 0;
 	border: 0;
+	border-radius: 50%;
 	background: none;
 	color: var(--muted);
 	cursor: pointer;
 }
+.edit-habits::before,
+.edit-habits svg {
+	grid-area: 1 / 1;
+}
+.edit-habits::before {
+	content: '';
+	width: 32px;
+	height: 32px;
+	border: 1px solid color-mix(in srgb, currentColor 42%, transparent);
+	border-radius: 50%;
+	background: var(--surface);
+}
 .edit-habits:hover,
 .edit-habits:focus-visible {
 	color: var(--text);
+}
+.edit-habits:active::before {
+	background: var(--tint);
 }
 .add-habit {
 	width: 100%;
@@ -791,27 +808,39 @@ footer .version {
 	cursor: pointer;
 }
 
-/* A sheet from the bottom on a phone, a centred panel on a wider screen. */
+html:has(.sheet[open]),
+body:has(.sheet[open]) {
+	overflow: hidden;
+	overscroll-behavior: none;
+}
+
+/* Override the browser's inset dialog width so the sheet reaches both phone edges. */
 .sheet {
-	width: min(100%, 520px);
+	--inset: 20px;
+	width: 100%;
+	max-width: none;
 	max-height: min(88dvh, 760px);
 	margin: auto auto 0;
-	padding: 0 16px calc(16px + env(safe-area-inset-bottom));
-	border: 0.5px solid var(--border);
-	border-radius: 16px 16px 0 0;
-	background: var(--bg);
+	padding: 0 var(--inset) calc(20px + env(safe-area-inset-bottom));
+	border: 0;
+	border-radius: 24px 24px 0 0;
+	background: var(--surface);
 	color: var(--text);
+	box-shadow: 0 -8px 40px rgb(0 0 0 / 14%);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }
 @media (min-width: 600px) {
 	.sheet {
+		--inset: 28px;
+		width: min(640px, 100% - 48px);
 		margin: auto;
-		border-radius: 16px;
+		border-radius: 24px;
+		box-shadow: 0 20px 70px rgb(0 0 0 / 24%);
 	}
 }
 .sheet::backdrop {
-	background: rgba(0, 0, 0, 0.35);
+	background: rgb(0 0 0 / 52%);
 }
 .sheet-head {
 	position: sticky;
@@ -820,8 +849,9 @@ footer .version {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 16px 0 12px;
-	background: var(--bg);
+	padding: 18px 0 14px;
+	background: var(--surface);
+	border-bottom: 1px solid var(--border);
 }
 .sheet-head h2 {
 	margin: 0;
@@ -872,9 +902,6 @@ footer .version {
 	list-style: none;
 	margin: 0;
 	padding: 0;
-	background: var(--surface);
-	border: 0.5px solid var(--border);
-	border-radius: var(--radius);
 }
 .habit-list > li + li {
 	border-top: 0.5px solid var(--border);
@@ -883,7 +910,7 @@ footer .version {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 4px 8px 4px 0;
+	padding: 4px 0;
 }
 .sheet .habit-main {
 	flex: 1;
@@ -894,7 +921,7 @@ footer .version {
 	gap: 2px;
 	border: 0;
 	background: none;
-	padding: 8px 12px;
+	padding: 8px 0;
 	text-align: left;
 }
 .habit-name {
@@ -933,10 +960,10 @@ footer .version {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	padding: 4px 12px 14px;
+	padding: 4px 0 14px;
 }
 .habit-new .habit-form {
-	padding-top: 14px;
+	padding: 14px 12px;
 }
 .field {
 	display: flex;

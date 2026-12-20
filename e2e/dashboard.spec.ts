@@ -99,6 +99,8 @@ test('adds, changes, archives and deletes a habit', async ({ page, request }) =>
 	await page.getByRole('button', { name: 'Edit habits', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'Habits' });
 	await expect(sheet).toBeVisible();
+	await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
+	await expect(sheet).toHaveCSS('width', `${page.viewportSize()!.width}px`);
 
 	// Add Guitar, 2 a week. A habit added midweek gets a target for the days left.
 	await sheet.getByRole('button', { name: '+ Add habit' }).click();
@@ -134,6 +136,7 @@ test('adds, changes, archives and deletes a habit', async ({ page, request }) =>
 
 	await sheet.getByRole('button', { name: 'Done' }).click();
 	await expect(sheet).toBeHidden();
+	await expect(page.locator('html')).not.toHaveCSS('overflow-y', 'hidden');
 });
 
 test('opens the add form directly when all habits are archived', async ({ page, request }) => {

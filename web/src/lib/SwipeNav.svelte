@@ -81,13 +81,13 @@
 
 		const start = (e: TouchEvent) => {
 			const t = e.touches[0];
-			// Leave an open day menu alone, and pinches.
+			// Leave open dialogs and day menus alone, and pinches.
 			const skip =
 				busy ||
 				e.touches.length !== 1 ||
 				t.clientX < EDGE ||
 				t.clientX > innerWidth - EDGE ||
-				document.querySelector('[role="menu"]');
+				document.querySelector('dialog[open], [role="menu"]');
 			if (skip) return void (startX = null);
 			startX = lastX = t.clientX;
 			startY = t.clientY;
