@@ -762,7 +762,7 @@ footer .version {
 
 /* ---------- habit editor ---------- */
 
-.edit-habits {
+button.edit-habits {
 	align-self: center;
 	display: grid;
 	place-items: center;
@@ -931,14 +931,16 @@ body:has(.sheet[open]) {
 	font-size: 12px;
 	color: var(--muted);
 }
-.sheet button.icon {
-	width: 32px;
-	height: 32px;
-	padding: 0;
+.sheet button.edit-habits {
 	border: 0;
 	background: none;
 	color: var(--muted);
-	font-size: 16px;
+	padding: 0;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+.habit-name {
+	overflow-wrap: anywhere;
 }
 .sheet .add {
 	width: 100%;
@@ -949,21 +951,49 @@ body:has(.sheet[open]) {
 	color: var(--muted);
 	font-weight: 600;
 }
-.habit-new {
-	margin-top: 10px;
-	background: var(--surface);
-	border: 0.5px solid var(--border);
-	border-radius: var(--radius);
+.sheet.detail::backdrop {
+	background: rgb(0 0 0 / 35%);
 }
-
+.sheet.detail {
+	max-width: 510px;
+}
 .habit-form {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	padding: 4px 0 14px;
+	gap: 16px;
 }
-.habit-new .habit-form {
-	padding: 14px 12px;
+.habit-form .sheet-head {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+}
+.habit-form .primary {
+	justify-self: end;
+}
+.sheet button.cancel {
+	justify-self: start;
+	background: none;
+	border: 0;
+	padding-left: 0;
+	color: var(--muted);
+}
+.actions.manage {
+	padding-top: 16px;
+	border-top: 1px solid var(--border);
+}
+.manage button {
+	flex: 1;
+	min-height: 42px;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.detail[open] {
+		animation: open-detail 180ms ease-out;
+	}
+	@keyframes open-detail {
+		from {
+			opacity: 0;
+			transform: translateY(26px);
+		}
+	}
 }
 .field {
 	display: flex;
@@ -980,25 +1010,6 @@ body:has(.sheet[open]) {
 	border: 0.5px solid var(--border);
 	border-radius: 9px;
 	padding: 8px 10px;
-}
-.stepper {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-}
-.sheet .stepper button {
-	width: 36px;
-	height: 36px;
-	padding: 0;
-	font-size: 18px;
-}
-.stepper output {
-	min-width: 72px;
-	text-align: center;
-	font-size: 16px;
-	font-weight: 600;
-	color: var(--text);
-	font-variant-numeric: tabular-nums;
 }
 .days {
 	display: flex;
@@ -1029,9 +1040,6 @@ body:has(.sheet[open]) {
 	flex-wrap: wrap;
 	gap: 8px;
 	align-items: center;
-}
-.actions .spacer {
-	flex: 1;
 }
 .confirm {
 	padding: 10px 12px;

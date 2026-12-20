@@ -33,7 +33,7 @@ export interface Habit {
 /** What the app sends to add or change a habit. */
 export type HabitInput = Pick<Habit, 'name' | 'target' | 'usual_days' | 'archived'>;
 
-/** One habit's week. Its target is the week's goal: shrunk in the week the habit started. */
+/** One habit's week. Its target is the one chosen for that week. */
 export interface HabitWeek extends Habit {
 	days: Day[];
 }

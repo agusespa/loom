@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Pencil from './Pencil.svelte';
+	import HabitOrder from './HabitOrder.svelte';
 	import {
 		createHabit,
 		deleteHabit,
@@ -36,6 +38,7 @@
 		sun: 'Sun'
 	};
 
+	let detail = $state<HTMLDialogElement>();
 	let dialog = $state<HTMLDialogElement>();
 	let habits = $state<Habit[] | null>(null);
 	let error = $state<string | null>(null);
@@ -44,7 +47,12 @@
 	let editing = $state<string | null>(null);
 	/** Whether a new habit is being added. */
 	let adding = $state(false);
-	let form = $state<HabitInput>({ name: '', target: 3, usual_days: [], archived: false });
+	type Draft = Omit<HabitInput, 'target'> & { target: number | undefined };
+	const emptyForm = (): Draft => ({ name: '', target: undefined, usual_days: [], archived: false });
+	let form = $state<Draft>(emptyForm());
+	const validTarget = $derived(
+		form.target !== undefined && Number.isInteger(form.target) && form.target >= 1 && form.target <= 7
+	);
 	let confirmDelete = $state(false);
 
 	const active = $derived(habits?.filter((h) => !h.archived) ?? []);
@@ -78,6 +86,16 @@
 		}
 	});
 
+	$effect(() => {
+		if (!detail) return;
+		if (open && (adding || current)) {
+			if (!detail.open) {
+				detail.showModal();
+				detail.scrollTop = 0;
+			}
+		} else if (detail.open) detail.close();
+	});
+
 	async function load() {
 		const res = await fetchHabits();
 		if (res.kind === 'ok') habits = res.habits;
@@ -96,27 +114,25 @@
 		saving = true;
 		error = null;
 		const res = await write();
-		saving = false;
 		if (res.kind !== 'ok') {
 			error = message(res);
+			saving = false;
 			return false;
 		}
 		await load();
+		saving = false;
 		onchange();
 		return true;
 	}
 
 	function edit(h: Habit | null) {
+		if (saving) return;
 		error = null;
 		confirmDelete = false;
 		if (!h) {
 			editing = null;
 			adding = true;
-			form = { name: '', target: 3, usual_days: [], archived: false };
-			return;
-		}
-		if (editing === h.key) {
-			editing = null;
+			form = emptyForm();
 			return;
 		}
 		adding = false;
@@ -132,7 +148,8 @@
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		const input = { ...form, name: form.name.trim() };
+		if (!validTarget || form.target === undefined) return;
+		const input: HabitInput = { ...form, target: form.target, name: form.name.trim() };
 		const key = editing;
 		const ok = await save(() => (key === null ? createHabit(input) : updateHabit(key, input)));
 		if (ok) close();
@@ -142,26 +159,32 @@
 		const ok = await save(() =>
 			updateHabit(h.key, { name: h.name, target: h.target, usual_days: h.usual_days, archived: value })
 		);
-		if (ok) editing = null;
+		if (ok) close();
 	}
 
 	function close() {
+		if (!saving && detail?.open) detail.close();
 		editing = null;
 		adding = false;
 	}
 
 	async function remove(h: Habit) {
-		if (await save(() => deleteHabit(h.key))) editing = null;
+		if (await save(() => deleteHabit(h.key))) close();
 	}
 
-	/** Moves an active habit up (-1) or down (1) among the active ones. */
-	function move(h: Habit, by: -1 | 1) {
-		const keys = active.map((x) => x.key);
-		const i = keys.indexOf(h.key);
-		const j = i + by;
-		if (j < 0 || j >= keys.length) return;
-		[keys[i], keys[j]] = [keys[j], keys[i]];
-		save(() => reorderHabits([...keys, ...archived.map((x) => x.key)]));
+	async function move(from: number, to: number) {
+		if (!habits || saving) return false;
+		const previous = habits;
+		const ordered = [...active];
+		const [item] = ordered.splice(from, 1);
+		ordered.splice(to, 0, item);
+		// Keep archived habits in their slots so restoring one preserves its position.
+		let index = 0;
+		const next = previous.map((h) => (h.archived ? h : ordered[index++]));
+		habits = next;
+		const ok = await save(() => reorderHabits(next.map((h) => h.key)));
+		if (!ok) habits = previous;
+		return ok;
 	}
 
 	function summary(h: Habit): string {
@@ -172,31 +195,36 @@
 
 {#snippet habitForm(h: Habit | null)}
 	<form class="habit-form" onsubmit={submit}>
+		<header class="sheet-head">
+			<button type="button" class="cancel" disabled={saving} onclick={close}>Cancel</button>
+			<h2 id="detail-title">{h ? 'Edit habit' : 'Add habit'}</h2>
+			<button type="submit" class="primary" disabled={saving || !form.name.trim() || !validTarget}
+				>{h ? 'Save' : 'Add'}</button
+			>
+		</header>
 		<label class="field">
 			<span>Name</span>
 			<!-- svelte-ignore a11y_autofocus -->
 			<input bind:value={form.name} maxlength="40" required autocomplete="off" autofocus={!h} />
 		</label>
-		<div class="field">
-			<span id="target-label">Times a week</span>
-			<div class="stepper" role="group" aria-labelledby="target-label">
-				<button
-					type="button"
-					aria-label="Fewer"
-					disabled={form.target <= 1}
-					onclick={() => (form.target -= 1)}>−</button
-				>
-				<output aria-live="polite">{form.target === 7 ? 'Every day' : form.target}</output>
-				<button type="button" aria-label="More" disabled={form.target >= 7} onclick={() => (form.target += 1)}
-					>+</button
-				>
-			</div>
-		</div>
-		{#if h && form.target !== h.target}
-			<p class="hint">From this week on. Past weeks keep {h.target}.</p>
+		<label class="field">
+			<span>Days per week</span>
+			<input
+				type="number"
+				inputmode="numeric"
+				min="1"
+				max="7"
+				step="1"
+				required
+				placeholder="1–7"
+				bind:value={form.target}
+			/>
+		</label>
+		{#if h && validTarget && form.target !== h.target}
+			<p class="hint">Applies from this week. Past weeks keep their targets.</p>
 		{/if}
 		<div class="field">
-			<span id="days-label">Usual days</span>
+			<span id="days-label">Auto-plan days (optional)</span>
 			<div class="days" role="group" aria-labelledby="days-label">
 				{#each WEEKDAYS as d (d)}
 					<button
@@ -211,28 +239,23 @@
 		<p class="hint">
 			{startsNextWeek(h)
 				? 'None of these days are left this week, so they’re planned from next week on.'
-				: 'Planned for you each week. Move them in the grid when a week looks different.'}
+				: 'Choose days to plan each week, or leave them blank. This won’t change your target.'}
 		</p>
 		{#if h}
 			<p class="hint">Automations know it as <code>{h.key}</code>.</p>
 		{/if}
 
 		{#if error}<p class="sheet-error" role="alert">{error}</p>{/if}
-		<div class="actions">
-			<button type="submit" class="primary" disabled={saving || !form.name.trim()}
-				>{h ? 'Save' : 'Add'}</button
-			>
-			<button type="button" onclick={close}>Cancel</button>
-			{#if h}
-				<span class="spacer"></span>
+		{#if h && !confirmDelete}
+			<div class="actions manage">
 				<button type="button" disabled={saving} onclick={() => setArchived(h, !h.archived)}
 					>{h.archived ? 'Restore' : 'Archive'}</button
 				>
 				<button type="button" class="danger" disabled={saving} onclick={() => (confirmDelete = true)}
 					>Delete</button
 				>
-			{/if}
-		</div>
+			</div>
+		{/if}
 		{#if h && confirmDelete}
 			<div class="confirm" role="alertdialog" aria-label="Delete {h.name}?">
 				<p>
@@ -251,34 +274,20 @@
 	</form>
 {/snippet}
 
-{#snippet row(h: Habit, i: number)}
-	<li class:editing={editing === h.key}>
-		<div class="habit-row">
-			<button type="button" class="habit-main" aria-expanded={editing === h.key} onclick={() => edit(h)}>
-				<span class="habit-name">{h.name}</span>
-				<span class="habit-sub">{summary(h)}</span>
-			</button>
-			{#if !h.archived}
-				<button
-					type="button"
-					class="icon"
-					aria-label="Move {h.name} up"
-					disabled={saving || i === 0}
-					onclick={() => move(h, -1)}>↑</button
-				>
-				<button
-					type="button"
-					class="icon"
-					aria-label="Move {h.name} down"
-					disabled={saving || i === active.length - 1}
-					onclick={() => move(h, 1)}>↓</button
-				>
-			{/if}
-		</div>
-		{#if editing === h.key && current}
-			{@render habitForm(current)}
-		{/if}
-	</li>
+{#snippet row(h: Habit)}
+	<button type="button" class="habit-main" aria-haspopup="dialog" onclick={() => edit(h)}>
+		<span class="habit-name">{h.name}</span>
+		<span class="habit-sub">{summary(h)}</span>
+	</button>
+	<button
+		type="button"
+		class="edit-habits"
+		aria-label="Edit {h.name}"
+		aria-haspopup="dialog"
+		onclick={() => edit(h)}
+	>
+		<Pencil />
+	</button>
 {/snippet}
 
 <dialog class="sheet" bind:this={dialog} onclose={() => (open = false)} aria-labelledby="habits-title">
@@ -286,31 +295,33 @@
 		<h2 id="habits-title">Habits</h2>
 		<button type="button" class="primary" onclick={() => (open = false)}>Done</button>
 	</header>
-
-	{#if error && ((!editing && !adding) || !habits)}<p class="sheet-error" role="alert">{error}</p>{/if}
-
+	{#if error && !editing && !adding}<p class="sheet-error" role="alert">{error}</p>{/if}
 	{#if habits}
-		<ul class="habit-list">
-			{#each active as h, i (h.key)}
-				{@render row(h, i)}
-			{/each}
-		</ul>
-
-		{#if adding}
-			<div class="habit-new">{@render habitForm(null)}</div>
-		{:else}
-			<button type="button" class="add" onclick={() => edit(null)}>+ Add habit</button>
-		{/if}
-
+		<HabitOrder habits={active} {saving} {move} children={row} />
+		<button type="button" class="add" onclick={() => edit(null)}>+ Add habit</button>
 		{#if archived.length}
 			<h3 class="sheet-sub">Archived</h3>
 			<ul class="habit-list">
-				{#each archived as h, i (h.key)}
-					{@render row(h, i)}
+				{#each archived as h (h.key)}
+					<li class="habit-row">{@render row(h)}</li>
 				{/each}
 			</ul>
 		{/if}
 	{:else if !error}
 		<p class="hint">Loading…</p>
+	{/if}
+</dialog>
+
+<dialog
+	class="sheet detail"
+	bind:this={detail}
+	aria-labelledby="detail-title"
+	oncancel={(e) => {
+		e.preventDefault();
+		if (!saving) close();
+	}}
+>
+	{#if adding || current}
+		{@render habitForm(current)}
 	{/if}
 </dialog>

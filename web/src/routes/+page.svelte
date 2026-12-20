@@ -5,6 +5,7 @@
 	import { fetchWeek, putDay, type Status, type Week } from '#lib/api.ts';
 	import { addDays, ago, delta, fmt, isoWeek, pct } from '#lib/dates.ts';
 	import GoalList from '#lib/GoalList.svelte';
+	import Pencil from '#lib/Pencil.svelte';
 	import HabitEditor from '#lib/HabitEditor.svelte';
 	import HabitGrid from '#lib/HabitGrid.svelte';
 	import InsightCards from '#lib/InsightCards.svelte';
@@ -233,19 +234,7 @@
 							aria-label="Edit habits"
 							onclick={() => (editingHabits = true)}
 						>
-							<svg
-								aria-hidden="true"
-								width="18"
-								height="18"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.8"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							>
-								<path d="M16 4l4 4M3 21l5-1L21 7a2.83 2.83 0 0 0-4-4L4 16z" />
-							</svg>
+							<Pencil />
 						</button>
 					{/if}
 				</div>

@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { ensureHabits } from './habits';
 
-/** Mark Workout done today the way n8n would, and add the goals; returns today's weekday name. */
+/** Mark Workout done today the way n8n would, and add the goals; returns the tracker date. */
 async function seed(request: APIRequestContext): Promise<string> {
 	await ensureHabits(request);
 	const res = await request.get('/api/week');
@@ -17,7 +17,7 @@ async function seed(request: APIRequestContext): Promise<string> {
 		goals: [{ id: 's1', name: 'Bench 100 kg', priority: 'high', progress: 0.5, url: 'https://www.notion.so/s1' }]
 	});
 	await put('/api/goals/perennial', { goals: [] });
-	return new Date(today + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+	return today;
 }
 
 const habitRow = (page: Page, name: string) =>
@@ -25,12 +25,16 @@ const habitRow = (page: Page, name: string) =>
 const menu = (page: Page, name: string) => page.getByRole('menu', { name: `Set ${name}` });
 
 test('shows the week, its details and the goals', async ({ page, request }) => {
-	const weekday = await seed(request);
+	const today = new Date((await seed(request)) + 'T00:00:00Z');
+	const weekday = today.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+	const left = 7 - (today.getUTCDay() || 7);
 	await page.goto('/');
 
 	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Loading…');
-	// Workout done today; nothing is missed yet, with the rest of the week to go.
-	await expect(page.locator('.pill .num')).toHaveText('100%');
+	// Workout is done today. Dance can still be done today.
+	const workoutMisses = Math.max(0, 2 - left);
+	const danceMisses = Math.max(0, 3 - left);
+	await expect(page.locator('.pill .num')).toHaveText(Math.round(100 / (1 + workoutMisses + danceMisses)) + '%');
 
 	const workout = habitRow(page, 'Workout');
 	await expect(workout.locator('.tally')).toHaveText(/^1\/\d$/);
@@ -62,7 +66,7 @@ test('shows the week, its details and the goals', async ({ page, request }) => {
 	await cards.click();
 	await expect(cards).toHaveAttribute('aria-expanded', 'true');
 	await expect(table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Workout' }) })).toContainText(
-		'100%'
+		Math.round(100 / (1 + workoutMisses)) + '%'
 	);
 	await cards.click();
 	await expect(table).toBeHidden();
@@ -102,36 +106,48 @@ test('adds, changes, archives and deletes a habit', async ({ page, request }) =>
 	await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
 	await expect(sheet).toHaveCSS('width', `${page.viewportSize()!.width}px`);
 
-	// Add Guitar, 2 a week. A habit added midweek gets a target for the days left.
+	// Add Guitar, 2 a week. The target is never preselected or reduced.
 	await sheet.getByRole('button', { name: '+ Add habit' }).click();
-	await sheet.getByLabel('Name').fill('Guitar');
-	await sheet.getByRole('button', { name: 'Fewer' }).click();
-	await expect(sheet.locator('.stepper output')).toHaveText('2');
-	await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+	const add = page.getByRole('dialog', { name: 'Add habit' });
+	await add.getByLabel('Name').fill('Guitar');
+	const target = add.getByLabel('Days per week');
+	await expect(target).toHaveValue('');
+	await expect(add.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+	await target.fill('8');
+	await expect(add.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+	await target.fill('2');
+	await add.getByRole('button', { name: 'Add', exact: true }).click();
 	await expect(sheet.getByRole('button', { name: /Guitar.*2× a week/ })).toBeVisible();
-	await expect(habitRow(page, 'Guitar')).toBeVisible();
+	await expect(habitRow(page, 'Guitar').locator('.tally')).toHaveText('0/2');
 
 	// Move it above Dance, then give it usual days.
-	await sheet.getByRole('button', { name: 'Move Guitar up' }).click();
+	const handle = sheet.getByRole('button', { name: 'Reorder Guitar' });
+	await handle.dragTo(sheet.getByRole('button', { name: 'Reorder Dance' }));
+	await expect(sheet.getByRole('combobox')).toHaveCount(0);
+	const detail = page.getByRole('dialog', { name: 'Edit habit' });
 	await expect(page.getByRole('rowheader').nth(1)).toContainText('Guitar');
-	await sheet.getByRole('button', { name: /Guitar/ }).first().click();
-	await expect(sheet.getByText('Automations know it as')).toContainText('guitar');
-	await sheet.getByRole('button', { name: 'Tu', exact: true }).click();
-	await sheet.getByRole('button', { name: 'Sa', exact: true }).click();
-	await sheet.getByRole('button', { name: 'Save' }).click();
+	await sheet.getByRole('button', { name: 'Edit Guitar' }).click();
+	await expect(detail.getByText('Automations know it as')).toContainText('guitar');
+	await expect(detail.getByLabel('Days per week')).toHaveValue('2');
+	await detail.getByLabel('Days per week').fill('5');
+	await detail.getByRole('button', { name: 'Tu', exact: true }).click();
+	await detail.getByRole('button', { name: 'Sa', exact: true }).click();
+	await detail.getByRole('button', { name: 'Save' }).click();
 	await expect(sheet.getByRole('button', { name: /Guitar.*Tue Sat/ })).toBeVisible();
 
+	await expect(habitRow(page, 'Guitar').locator('.tally')).toHaveText('0/5');
+
 	// Archive it: off the dashboard, listed under Archived.
-	await sheet.getByRole('button', { name: /Guitar/ }).first().click();
-	await sheet.getByRole('button', { name: 'Archive' }).click();
+	await sheet.getByRole('button', { name: 'Edit Guitar' }).click();
+	await detail.getByRole('button', { name: 'Archive' }).click();
 	await expect(sheet.getByRole('heading', { name: 'Archived' })).toBeVisible();
 	await expect(habitRow(page, 'Guitar')).toHaveCount(0);
 
 	// Delete it, after a confirmation.
-	await sheet.getByRole('button', { name: /Guitar/ }).first().click();
-	await sheet.getByRole('button', { name: 'Delete', exact: true }).click();
-	await expect(sheet.getByRole('alertdialog')).toContainText("This can't be undone");
-	await sheet.getByRole('button', { name: 'Delete Guitar' }).click();
+	await sheet.getByRole('button', { name: 'Edit Guitar' }).click();
+	await detail.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(detail.getByRole('alertdialog')).toContainText("This can't be undone");
+	await detail.getByRole('button', { name: 'Delete Guitar' }).click();
 	await expect(sheet.getByRole('button', { name: /Guitar/ })).toHaveCount(0);
 
 	await sheet.getByRole('button', { name: 'Done' }).click();
@@ -153,13 +169,37 @@ test('opens the add form directly when all habits are archived', async ({ page, 
 		await page.goto('/');
 		await page.getByRole('button', { name: '+ Add habit' }).click();
 		const sheet = page.getByRole('dialog', { name: 'Habits' });
-		await expect(sheet.getByLabel('Name')).toHaveValue('');
-		await sheet.getByRole('button', { name: /Workout/ }).click();
-		await sheet.getByRole('button', { name: 'Restore' }).click();
+		const add = page.getByRole('dialog', { name: 'Add habit' });
+		await expect(add.getByLabel('Name')).toHaveValue('');
+		await add.getByRole('button', { name: 'Cancel' }).click();
+		await sheet.getByRole('button', { name: 'Edit Workout' }).click();
+		await page.getByRole('dialog', { name: 'Edit habit' }).getByRole('button', { name: 'Restore' }).click();
 		await expect(habitRow(page, 'Workout')).toBeVisible();
 		await sheet.getByRole('button', { name: 'Done' }).click();
 		await expect(page.getByRole('button', { name: 'Edit habits' })).toBeVisible();
 	} finally {
 		await setArchived(false);
 	}
+});
+
+test('edits one habit at a time and reorders without dragging', async ({ page, request }) => {
+	await ensureHabits(request);
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Edit habits' }).click();
+	const list = page.getByRole('dialog', { name: 'Habits', exact: true });
+	const pencil = list.getByRole('button', { name: 'Edit Workout' });
+	await pencil.click();
+	const detail = page.getByRole('dialog', { name: 'Edit habit' });
+	await expect(detail.getByLabel('Name')).toHaveValue('Workout');
+	await expect(detail.getByText('Dance')).toHaveCount(0);
+	await detail.getByLabel('Name').fill('Discard this');
+	await page.keyboard.press('Escape');
+	await expect(detail).toBeHidden();
+	await expect(pencil).toBeVisible();
+	const handle = list.getByRole('button', { name: 'Reorder Workout' });
+	await handle.press('ArrowDown');
+	await expect(page.getByRole('rowheader').nth(1)).toContainText('Workout');
+	await handle.click();
+	await list.getByLabel('Position of Workout').selectOption({ label: '1' });
+	await expect(page.getByRole('rowheader').first()).toContainText('Workout');
 });

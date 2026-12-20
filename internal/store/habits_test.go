@@ -288,7 +288,7 @@ func TestDoneBeforeTheFirstDayMovesItBack(t *testing.T) {
 	if err != nil || h.Since != "2026-11-16" {
 		t.Fatalf("since: %+v, %v", h, err)
 	}
-	// So the week asks the whole target, and Monday counts toward it.
+	// Monday counts toward the weekly target.
 	w, err := s.Week(ctx, date(t, "2026-11-16"), date(t, "2026-11-18"))
 	if err != nil {
 		t.Fatal(err)

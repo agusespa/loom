@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -101,10 +100,8 @@ func (h Habit) targetOn(day time.Time) (int, bool) {
 	return t, ok
 }
 
-// weekGoal is what the habit should get done in the week starting monday,
-// counting from the day from. In the week it starts the target shrinks to
-// the share of the week left, so starting midweek isn't a failure. False
-// when the habit hadn't started by the week's end.
+// weekGoal returns the chosen target and first day to count in this week.
+// Starting partway through a week never changes the target.
 func (h Habit) weekGoal(monday time.Time) (goal int, from time.Time, ok bool) {
 	sunday := monday.AddDate(0, 0, 6)
 	goal, ok = h.targetOn(sunday)
@@ -114,7 +111,6 @@ func (h Habit) weekGoal(monday time.Time) (goal int, from time.Time, ok bool) {
 	from = monday
 	if first := h.targets[0].since; first.After(monday) {
 		from = first
-		goal = max(1, int(math.Round(float64(goal)*float64(days(first, sunday))/7)))
 	}
 	return goal, from, true
 }

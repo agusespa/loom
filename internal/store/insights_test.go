@@ -100,11 +100,11 @@ func TestTrendAndAdherence(t *testing.T) {
 func TestWeeklyTarget(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
-	// Started on Thursday 5 Nov: that week's target shrinks to 2 of its 4 days left.
+	// Starting on Thursday keeps the full weekly target of 3.
 	if _, err := s.CreateHabit(ctx, HabitInput{Name: "Guitar", Target: 3}, date(t, "2026-11-05")); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{"2026-11-05", "2026-11-07",
+	for _, d := range []string{"2026-11-05", "2026-11-06", "2026-11-07",
 		"2026-11-09", "2026-11-11", "2026-11-13", "2026-11-14", // 4 of 3: the extra one doesn't count
 		"2026-11-16"} {
 		put(t, s, "guitar", d, ptr(StatusDone))
@@ -128,7 +128,7 @@ func TestWeeklyTarget(t *testing.T) {
 		t.Fatalf("saturday: %+v", g)
 	}
 	// Sunday morning: one can still be done today, the other is gone; the run is broken.
-	if _, g := week("2026-11-22"); g.Streak != 0 || !eq(g.Adherence, 6.0/7) {
+	if _, g := week("2026-11-22"); g.Streak != 0 || !eq(g.Adherence, 7.0/8) {
 		t.Fatalf("sunday: %+v", g)
 	}
 	// Met by Friday (16th, 18th, 20th): the week counts toward the run before it ends.
@@ -137,12 +137,12 @@ func TestWeeklyTarget(t *testing.T) {
 	if _, g := week("2026-11-20"); g.Streak != 3 {
 		t.Fatalf("met early: %+v", g)
 	}
-	// The week of 2 Nov shows guitar with its shrunk target; the week before doesn't show it.
+	// The week of 2 Nov shows guitar with its chosen target; the week before doesn't show it.
 	w, err := s.Week(ctx, date(t, "2026-11-02"), date(t, "2026-11-20"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(w.Habits) != 4 || w.Habits[3].Target != 2 {
+	if len(w.Habits) != 4 || w.Habits[3].Target != 3 {
 		t.Fatalf("first week: %+v", w.Habits)
 	}
 	if w, _ := s.Week(ctx, date(t, "2026-10-26"), date(t, "2026-11-20")); len(w.Habits) != 3 {
@@ -175,5 +175,31 @@ func TestStreakCountsByTheTargetThen(t *testing.T) {
 	put(t, s, "workout", "2026-11-16", ptr(StatusDone))
 	if h := streakOf("2026-11-16", "2026-11-17"); h.Streak != 1 || h.Unit != "days" || h.Target != Daily {
 		t.Fatalf("this week: %+v", h)
+	}
+}
+
+func TestChangeTargetOnFirstSunday(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	sunday := date(t, "2026-11-22")
+	in := HabitInput{Name: "Guitar", Target: 3}
+	if _, err := s.CreateHabit(ctx, in, sunday); err != nil {
+		t.Fatal(err)
+	}
+	in.Target = 5
+	h, err := s.UpdateHabit(ctx, "guitar", in, sunday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := s.Week(ctx, monday(t), sunday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Habits[3].Target != 5 || w.Insights.Habits[3].Target != 5 {
+		t.Fatalf("grid and insights must reflect the edited target")
+	}
+	got, err := s.weekTally(ctx, h, monday(t), sunday, sunday)
+	if err != nil || got != (tally{open: 1, missed: 4}) {
+		t.Fatalf("Sunday tally: %+v, %v", got, err)
 	}
 }
