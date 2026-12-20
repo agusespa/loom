@@ -96,7 +96,7 @@ test('adds, changes, archives and deletes a habit', async ({ page, request }) =>
 	await page.goto('/');
 	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Loading…');
 
-	await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	await page.getByRole('button', { name: 'Edit habits', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'Habits' });
 	await expect(sheet).toBeVisible();
 
@@ -134,4 +134,29 @@ test('adds, changes, archives and deletes a habit', async ({ page, request }) =>
 
 	await sheet.getByRole('button', { name: 'Done' }).click();
 	await expect(sheet).toBeHidden();
+});
+
+test('opens the add form directly when all habits are archived', async ({ page, request }) => {
+	await ensureHabits(request);
+	const { habits } = await (await request.get('/api/habits')).json();
+	const setArchived = async (archived: boolean) => {
+		for (const { key, name, target, usual_days } of habits) {
+			const res = await request.put(`/api/habits/${key}`, { data: { name, target, usual_days, archived } });
+			expect(res.ok()).toBe(true);
+		}
+	};
+	try {
+		await setArchived(true);
+		await page.goto('/');
+		await page.getByRole('button', { name: '+ Add habit' }).click();
+		const sheet = page.getByRole('dialog', { name: 'Habits' });
+		await expect(sheet.getByLabel('Name')).toHaveValue('');
+		await sheet.getByRole('button', { name: /Workout/ }).click();
+		await sheet.getByRole('button', { name: 'Restore' }).click();
+		await expect(habitRow(page, 'Workout')).toBeVisible();
+		await sheet.getByRole('button', { name: 'Done' }).click();
+		await expect(page.getByRole('button', { name: 'Edit habits' })).toBeVisible();
+	} finally {
+		await setArchived(false);
+	}
 });

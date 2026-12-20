@@ -14,10 +14,12 @@
 
 	let {
 		open = $bindable(),
+		startAdding,
 		today,
 		onchange
 	}: {
 		open: boolean;
+		startAdding: boolean;
 		/** The tracker's today, YYYY-MM-DD, to tell which usual days are still ahead this week. */
 		today: string | undefined;
 		/** Called after every saved change, so the week can be loaded again. */
@@ -69,6 +71,7 @@
 			editing = null;
 			adding = false;
 			error = null;
+			if (startAdding) edit(null);
 			load();
 		} else if (!open && dialog.open) {
 			dialog.close();

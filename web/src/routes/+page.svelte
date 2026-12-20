@@ -39,6 +39,7 @@
 		: null;
 
 	const isCurrent = $derived(!!week && (current === null || week.start === latestStart));
+	const showAdd = $derived(isCurrent && week?.habits.length === 0);
 
 	// Weeks already seen, by Monday, for this visit only: going back to one shows it at once while
 	// load() fetches it again in the background.
@@ -146,7 +147,7 @@
 </script>
 
 <PullToRefresh onrefresh={load} />
-<HabitEditor bind:open={editingHabits} today={week?.today} onchange={load} />
+<HabitEditor bind:open={editingHabits} startAdding={showAdd} today={week?.today} onchange={load} />
 
 <main>
 	<div class="band band-top" style:--band-h={bandH} bind:offsetHeight={topH}>
@@ -225,14 +226,35 @@
 			<section>
 				<div class="sec">
 					<span>Habits</span>
-					<button type="button" class="sec-action" onclick={() => (editingHabits = true)}>Edit</button>
+					{#if !showAdd}
+						<button
+							type="button"
+							class="edit-habits"
+							aria-label="Edit habits"
+							onclick={() => (editingHabits = true)}
+						>
+							<svg
+								aria-hidden="true"
+								width="18"
+								height="18"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.8"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							>
+								<path d="M16 4l4 4M3 21l5-1L21 7a2.83 2.83 0 0 0-4-4L4 16z" />
+							</svg>
+						</button>
+					{/if}
 				</div>
 				{#if week.habits.length}
 					<HabitGrid habits={week.habits} today={week.today} {isCurrent} onedit={edit} />
+				{:else if showAdd}
+					<button type="button" class="add-habit" onclick={() => (editingHabits = true)}>+ Add habit</button>
 				{:else}
-					<div class="empty-list">
-						{isCurrent ? 'No habits yet: add one with Edit.' : 'No habits this week.'}
-					</div>
+					<div class="empty-list">No habits this week.</div>
 				{/if}
 			</section>
 
