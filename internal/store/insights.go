@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"time"
 )
 
@@ -10,35 +9,34 @@ import (
 // kept going and how adherence moved over the last weeks. All are counted up
 // to the week's "as of" day: today for the current week, otherwise its Sunday.
 //
-// Adherence here covers every habit. A plannable habit's chances are its
-// sessions done or missed; any other habit's chances are the days since it was
-// first done (today only once it's done: the day isn't over).
+// Adherence is counted week by week (see weekTally) over every habit that
+// isn't archived.
 type Insights struct {
 	AsOf   string     `json:"as_of"`
 	Streak *Streak    `json:"streak"`
 	Trend  []*float64 `json:"trend"` // adherence of the last TrendWeeks weeks, oldest first; nil = no chances
-	// Adherence over the last TrendWeeks weeks up to AsOf, and over the same
-	// stretch before that.
+	// Adherence over the TrendWeeks weeks of the trend, and over the
+	// TrendWeeks weeks before them.
 	Adherence     *float64       `json:"adherence"`
 	PrevAdherence *float64       `json:"prev_adherence"`
 	Habits        []HabitInsight `json:"habits"`
 }
 
-// Streak is the longest current run among the habits. Plannable habits count
-// planned sessions done in a row (a missed one breaks it; unplanned days don't);
-// the others count days in a row.
+// Streak is the longest current run among the habits. Daily habits count
+// days in a row; the others weeks in a row that met their target (a week
+// still under way keeps the run while it can still be met).
 type Streak struct {
 	Habit string `json:"habit"`
 	Name  string `json:"name"`
 	Count int    `json:"count"`
-	Unit  string `json:"unit"` // "sessions" or "days"
+	Unit  string `json:"unit"` // "days" or "weeks"
 }
 
 // HabitInsight is one habit's streak and adherence, for the per-habit table.
 type HabitInsight struct {
 	Key           string   `json:"key"`
 	Name          string   `json:"name"`
-	Plannable     bool     `json:"plannable"`
+	Target        int      `json:"target"`
 	Streak        int      `json:"streak"`
 	Unit          string   `json:"unit"`
 	Adherence     *float64 `json:"adherence"`
@@ -47,24 +45,33 @@ type HabitInsight struct {
 
 const TrendWeeks = 8
 
-// tally is done out of chances.
-type tally struct{ done, chances int }
+// tally is what a habit (or several) did with its chances in a stretch:
+// done, missed (can no longer be done), and open (still ahead).
+type tally struct{ done, missed, open int }
 
-func (t *tally) add(o tally) { t.done += o.done; t.chances += o.chances }
+func (t *tally) add(o tally) { t.done += o.done; t.missed += o.missed; t.open += o.open }
 
 func (t tally) ratio() *float64 {
-	if t.chances == 0 {
+	if t.done+t.missed == 0 {
 		return nil
 	}
-	a := float64(t.done) / float64(t.chances)
+	a := float64(t.done) / float64(t.done+t.missed)
 	return &a
 }
 
-func unit(h Habit) string {
-	if h.Plannable {
-		return "sessions"
+func unit(target int) string {
+	if target == Daily {
+		return "days"
 	}
-	return "days"
+	return "weeks"
+}
+
+// targetAsOf is the habit's target on day, or its first one before it began.
+func (h Habit) targetAsOf(day time.Time) int {
+	if t, ok := h.targetOn(day); ok {
+		return t
+	}
+	return h.targets[0].target
 }
 
 func (s *Store) insights(ctx context.Context, habits []Habit, monday, today time.Time) (Insights, error) {
@@ -74,114 +81,144 @@ func (s *Store) insights(ctx context.Context, habits []Habit, monday, today time
 	}
 	in := Insights{AsOf: asOf.Format(time.DateOnly), Habits: make([]HabitInsight, len(habits))}
 
-	// The first day each habit was done: daily habits have no chances before it.
-	first := make([]*time.Time, len(habits))
-	for i, h := range habits {
-		var d sql.NullString
-		if err := s.db.QueryRowContext(ctx,
-			"SELECT min(date) FROM habit_days WHERE habit = ? AND status = 'done'", h.Key).Scan(&d); err != nil {
-			return in, err
-		}
-		if d.Valid {
-			t, err := time.Parse(time.DateOnly, d.String)
-			if err != nil {
-				return in, err
+	// stretch tallies TrendWeeks weeks ending with the week of last, per habit
+	// and in all, and each week's sum.
+	stretch := func(last time.Time) (per []tally, sum tally, weeks []tally, err error) {
+		per = make([]tally, len(habits))
+		for w := TrendWeeks - 1; w >= 0; w-- {
+			start := last.AddDate(0, 0, -7*w)
+			var week tally
+			for i, h := range habits {
+				t, err := s.weekTally(ctx, h, start, asOf, today)
+				if err != nil {
+					return nil, sum, nil, err
+				}
+				per[i].add(t)
+				week.add(t)
 			}
-			first[i] = &t
+			sum.add(week)
+			weeks = append(weeks, week)
 		}
-	}
-	all := func(from, to time.Time) ([]tally, tally, error) {
-		per := make([]tally, len(habits))
-		var sum tally
-		for i, h := range habits {
-			t, err := s.tally(ctx, h, first[i], from, to, today)
-			if err != nil {
-				return nil, sum, err
-			}
-			per[i] = t
-			sum.add(t)
-		}
-		return per, sum, nil
+		return per, sum, weeks, nil
 	}
 
-	for i := TrendWeeks - 1; i >= 0; i-- {
-		start := monday.AddDate(0, 0, -7*i)
-		end := start.AddDate(0, 0, 6)
-		if end.After(asOf) {
-			end = asOf
-		}
-		_, sum, err := all(start, end)
-		if err != nil {
-			return in, err
-		}
-		in.Trend = append(in.Trend, sum.ratio())
-	}
-
-	span := 7 * TrendWeeks
-	cur, curSum, err := all(asOf.AddDate(0, 0, 1-span), asOf)
+	cur, curSum, weeks, err := stretch(monday)
 	if err != nil {
 		return in, err
 	}
-	prev, prevSum, err := all(asOf.AddDate(0, 0, 1-2*span), asOf.AddDate(0, 0, -span))
+	prev, prevSum, _, err := stretch(monday.AddDate(0, 0, -7*TrendWeeks))
 	if err != nil {
 		return in, err
+	}
+	for _, w := range weeks {
+		in.Trend = append(in.Trend, w.ratio())
 	}
 	in.Adherence, in.PrevAdherence = curSum.ratio(), prevSum.ratio()
 
 	for i, h := range habits {
-		n, err := s.streak(ctx, h, asOf, asOf.Equal(today))
+		// Counted by the target in force as of then, not today's.
+		target := h.targetAsOf(asOf)
+		n, err := s.streak(ctx, h, target, asOf, today)
 		if err != nil {
 			return in, err
 		}
 		in.Habits[i] = HabitInsight{
-			Key: h.Key, Name: h.Name, Plannable: h.Plannable, Streak: n, Unit: unit(h),
+			Key: h.Key, Name: h.Name, Target: target, Streak: n, Unit: unit(target),
 			Adherence: cur[i].ratio(), PrevAdherence: prev[i].ratio(),
 		}
 		if n > 0 && (in.Streak == nil || n > in.Streak.Count) {
-			in.Streak = &Streak{Habit: h.Key, Name: h.Name, Count: n, Unit: unit(h)}
+			in.Streak = &Streak{Habit: h.Key, Name: h.Name, Count: n, Unit: unit(target)}
 		}
 	}
 	return in, nil
 }
 
-// tally counts one habit's done and chances from from to to, both included.
-// first is the first day the habit was ever done (nil: never).
-func (s *Store) tally(ctx context.Context, h Habit, first *time.Time, from, to, today time.Time) (tally, error) {
+// weekTally counts one habit's week starting monday, with days up to asOf.
+// The habit does its goal for the week (see weekGoal) on any days. Days done
+// count up to the goal; what is left of it is open while the week has days
+// enough to do it (today among them until it's done: the day isn't over),
+// and missed once it hasn't. Plans don't count either way: they are
+// intentions, not the measure.
+func (s *Store) weekTally(ctx context.Context, h Habit, monday, asOf, today time.Time) (tally, error) {
 	var t tally
-	var missed, doneToday int
+	goal, from, ok := h.weekGoal(monday)
+	if !ok {
+		return t, nil
+	}
+	sunday := monday.AddDate(0, 0, 6)
+	to := sunday
+	if asOf.Before(to) {
+		to = asOf
+	}
+	if to.Before(from) {
+		return t, nil
+	}
+	var done, doneToday int
 	if err := s.db.QueryRowContext(ctx, `
-		SELECT
-			count(*) FILTER (WHERE status = 'done'),
-			count(*) FILTER (WHERE status = 'missed'),
-			count(*) FILTER (WHERE status = 'done' AND date = ?)
-		FROM habit_days WHERE habit = ? AND date BETWEEN ? AND ?`,
+		SELECT count(*), count(*) FILTER (WHERE date = ?)
+		FROM habit_days WHERE habit = ? AND status = 'done' AND date BETWEEN ? AND ?`,
 		today.Format(time.DateOnly), h.Key, from.Format(time.DateOnly), to.Format(time.DateOnly),
-	).Scan(&t.done, &missed, &doneToday); err != nil {
+	).Scan(&done, &doneToday); err != nil {
 		return t, err
 	}
-	if h.Plannable {
-		t.chances = t.done + missed
-		return t, nil
+	left := 0 // days of the week still to come, today included until it's done
+	switch {
+	case today.After(sunday):
+	case today.Before(from):
+		left = days(from, sunday)
+	default:
+		left = days(today, sunday) - doneToday
 	}
-	if first == nil {
-		return t, nil
-	}
-	if first.After(from) {
-		from = *first
-	}
-	if days := int(to.Sub(from).Hours()/24) + 1; days > 0 {
-		t.chances = days
-		if !to.Before(today) && !from.After(today) && doneToday == 0 {
-			t.chances-- // today isn't over
-		}
-	}
+	t.done = min(done, goal)
+	t.missed = max(0, goal-t.done-left)
+	t.open = goal - t.done - t.missed
 	return t, nil
 }
 
-// streak counts the habit's current run ending at asOf. When asOf is today a
-// day habit not done yet still keeps yesterday's run: the day isn't over.
-func (s *Store) streak(ctx context.Context, h Habit, asOf time.Time, isToday bool) (int, error) {
-	q := "SELECT date, status FROM habit_days WHERE habit = ? AND date <= ? AND status IN ('done', 'missed') ORDER BY date DESC"
+// days counts the days from a to b, both included.
+func days(a, b time.Time) int { return int(b.Sub(a).Hours()/24) + 1 }
+
+// mondayOf returns the Monday starting day's week.
+func mondayOf(day time.Time) time.Time {
+	return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
+}
+
+// streak counts the habit's current run ending at asOf, in days for a daily
+// target and in weeks otherwise.
+func (s *Store) streak(ctx context.Context, h Habit, target int, asOf, today time.Time) (int, error) {
+	if target == Daily {
+		return s.dayStreak(ctx, h, asOf, asOf.Equal(today))
+	}
+	return s.weekStreak(ctx, h, asOf, today)
+}
+
+// weekStreak counts weeks in a row that met the target, back from asOf's
+// week. A week still under way neither counts nor breaks the run until it
+// has met its target or can no longer meet it.
+func (s *Store) weekStreak(ctx context.Context, h Habit, asOf, today time.Time) (int, error) {
+	n := 0
+	for m := mondayOf(asOf); ; m = m.AddDate(0, 0, -7) {
+		if _, _, ok := h.weekGoal(m); !ok {
+			break
+		}
+		t, err := s.weekTally(ctx, h, m, asOf, today)
+		if err != nil {
+			return 0, err
+		}
+		if t.missed > 0 {
+			break
+		}
+		if t.open == 0 {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// dayStreak counts days in a row the habit was done. When asOf is today a
+// habit not done yet still keeps yesterday's run: the day isn't over.
+func (s *Store) dayStreak(ctx context.Context, h Habit, asOf time.Time, isToday bool) (int, error) {
+	q := "SELECT date FROM habit_days WHERE habit = ? AND date <= ? AND status = 'done' ORDER BY date DESC"
 	rows, err := s.db.QueryContext(ctx, q, h.Key, asOf.Format(time.DateOnly))
 	if err != nil {
 		return 0, err
@@ -189,18 +226,11 @@ func (s *Store) streak(ctx context.Context, h Habit, asOf time.Time, isToday boo
 	defer func() { _ = rows.Close() }()
 
 	n := 0
-	expect := asOf // day habits: the next date the run needs
+	expect := asOf // the next date the run needs
 	for rows.Next() {
-		var date, status string
-		if err := rows.Scan(&date, &status); err != nil {
+		var date string
+		if err := rows.Scan(&date); err != nil {
 			return 0, err
-		}
-		if h.Plannable {
-			if status != StatusDone {
-				break
-			}
-			n++
-			continue
 		}
 		want := expect.Format(time.DateOnly)
 		if n == 0 && isToday && date != want {

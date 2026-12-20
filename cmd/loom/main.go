@@ -62,6 +62,8 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
+	go planWeeks(ctx, s, clock)
+
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -72,6 +74,24 @@ func main() {
 	log.Printf("loom listening on :%s (db %s, %s, day starts %02d:00)", port, dbPath, loc, dayStart)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("serve: %v", err)
+	}
+}
+
+// planWeeks plans each habit's usual days once its week starts. It checks
+// every few minutes, so a new week is planned soon after the day rolls over
+// even if the server was down then.
+func planWeeks(ctx context.Context, s *store.Store, clock api.Clock) {
+	tick := time.NewTicker(5 * time.Minute)
+	defer tick.Stop()
+	for {
+		if err := s.PlanWeek(ctx, clock.Today()); err != nil && ctx.Err() == nil {
+			log.Printf("plan week: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
 	}
 }
 

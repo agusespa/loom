@@ -46,8 +46,11 @@ func (c Clock) Today() time.Time {
 func New(s *store.Store, static fs.FS, clock Clock) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/week", weekHandler(s, clock))
-	mux.Handle("GET /api/habits", habitsHandler(s))
-	mux.Handle("PUT /api/habits/{key}", putHabitHandler(s))
+	mux.Handle("GET /api/habits", habitsHandler(s, clock))
+	mux.Handle("POST /api/habits", createHabitHandler(s, clock))
+	mux.Handle("PUT /api/habits/{key}", updateHabitHandler(s, clock))
+	mux.Handle("DELETE /api/habits/{key}", deleteHabitHandler(s))
+	mux.Handle("PUT /api/habit-order", reorderHabitsHandler(s))
 	mux.Handle("GET /api/days", daysHandler(s))
 	mux.Handle("PUT /api/days/{date}/{habit}", putDayHandler(s))
 	mux.Handle("DELETE /api/days/{date}/{habit}", deleteDayHandler(s))
@@ -111,9 +114,9 @@ func mondayOf(day time.Time) time.Time {
 	return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
 }
 
-func habitsHandler(s *store.Store) http.HandlerFunc {
+func habitsHandler(s *store.Store, clock Clock) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		habits, err := s.Habits(r.Context())
+		habits, err := s.Habits(r.Context(), clock.Today())
 		if err != nil {
 			serverError(w, err)
 			return
@@ -122,19 +125,65 @@ func habitsHandler(s *store.Store) http.HandlerFunc {
 	}
 }
 
-// PUT /api/habits/{key} {"name": "Workout", "position": 1, "plannable": true, "archived": false}
-func putHabitHandler(s *store.Store) http.HandlerFunc {
+// POST /api/habits {"name": "Guitar", "target": 3, "usual_days": ["tue", "thu", "sat"]}
+// adds a habit, counted from today. Its key, made from the name, is in the answer.
+func createHabitHandler(s *store.Store, clock Clock) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var h store.Habit
-		if !decode(w, r, &h) {
+		var in store.HabitInput
+		if !decode(w, r, &in) {
 			return
 		}
-		h.Key = r.PathValue("key")
-		if err := s.PutHabit(r.Context(), h); err != nil {
+		h, err := s.CreateHabit(r.Context(), in, clock.Today())
+		if err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, h)
+	}
+}
+
+// PUT /api/habits/{key} {"name": "Guitar", "target": 4, "usual_days": [], "archived": false}
+// changes a habit. A new target applies from this week on.
+func updateHabitHandler(s *store.Store, clock Clock) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in store.HabitInput
+		if !decode(w, r, &in) {
+			return
+		}
+		h, err := s.UpdateHabit(r.Context(), r.PathValue("key"), in, clock.Today())
+		if err != nil {
 			writeStoreError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, h)
+	}
+}
+
+// DELETE /api/habits/{key} removes a habit and its days.
+func deleteHabitHandler(s *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := s.DeleteHabit(r.Context(), r.PathValue("key")); err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// PUT /api/habit-order {"keys": ["workout", "guitar", ...]} names every habit once, in order.
+func reorderHabitsHandler(s *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Keys []string `json:"keys"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		if err := s.ReorderHabits(r.Context(), body.Keys); err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
@@ -171,7 +220,7 @@ type dayResult struct {
 	Applied bool    `json:"applied"`
 }
 
-// PUT /api/days/{date}/{habit}[?if=blank,planned] {"status": "done"}
+// PUT /api/days/{date}/{habit}[?if=blank,planned] {"status": "done"} (or "planned")
 // A null status clears the day. With ?if= the write only happens when the
 // day's current status is one of those listed (blank meaning none).
 func putDayHandler(s *store.Store) http.HandlerFunc {

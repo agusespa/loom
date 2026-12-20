@@ -1,26 +1,48 @@
 /** The shapes GET /api/week answers with; see internal/store/week.go. */
 
-export type Status = 'planned' | 'done' | 'missed';
+/** A plan is an intention: it counts neither way. Missed is worked out from the targets. */
+export type Status = 'planned' | 'done';
 
 export interface Day {
 	date: string;
 	status: Status | null;
-	/** Who set the status: a correction in the app or an n8n automation. */
-	source: 'app' | 'n8n' | null;
+	/** Who set the status: you in the app, an automation, or Loom planning a usual day. */
+	source: 'app' | 'n8n' | 'loom' | null;
 }
 
-export interface HabitWeek {
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+export const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+/** A habit as GET /api/habits lists it. */
+export interface Habit {
+	/** Made from the name when it was added; automations use it. Never changes. */
 	key: string;
 	name: string;
 	position: number;
-	plannable: boolean;
+	/** Days a week it should be done, 1-7 (7 is every day): the one in force today. */
+	target: number;
+	/** Planned automatically each week. */
+	usual_days: Weekday[];
+	/** The first day it counts from. */
+	since: string;
+	archived: boolean;
+	/** Days ever done, so a delete can say what it loses. */
+	done_days: number;
+}
+
+/** What the app sends to add or change a habit. */
+export type HabitInput = Pick<Habit, 'name' | 'target' | 'usual_days' | 'archived'>;
+
+/** One habit's week. Its target is the week's goal: shrunk in the week the habit started. */
+export interface HabitWeek extends Habit {
 	days: Day[];
 }
 
+/** The week toward the habits' targets; open is what they still need. */
 export interface Summary {
 	done: number;
 	missed: number;
-	planned: number;
+	open: number;
 	adherence: number | null;
 }
 
@@ -40,23 +62,23 @@ export interface Streak {
 	habit: string;
 	name: string;
 	count: number;
-	unit: 'sessions' | 'days';
+	unit: StreakUnit;
 }
+
+/** Days in a row for daily habits; weeks in a row that met the target for the rest. */
+export type StreakUnit = 'days' | 'weeks';
 
 export interface HabitInsight {
 	key: string;
 	name: string;
-	plannable: boolean;
+	target: number;
 	streak: number;
-	unit: 'sessions' | 'days';
+	unit: StreakUnit;
 	adherence: number | null;
 	prev_adherence: number | null;
 }
 
-/**
- * Adherence here covers every habit: a plannable habit's sessions done or missed, any other habit's
- * days since it was first done.
- */
+/** Adherence here is counted week by week toward the habits' targets. */
 export interface Insights {
 	as_of: string;
 	streak: Streak | null;
@@ -112,17 +134,51 @@ export async function fetchWeek(start: string | null): Promise<WeekResult> {
 
 export type SaveResult = { kind: 'ok' } | Failure | { kind: 'error'; message: string };
 
-/** Set one habit's status for one day; null clears it. */
-export async function putDay(habit: string, date: string, status: Status | null): Promise<SaveResult> {
-	const res = await request(`/api/days/${date}/${habit}`, {
-		method: 'PUT',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ status })
+/** Send a write; the answer's body, if any, is dropped. */
+async function send(method: string, url: string, body?: unknown): Promise<SaveResult> {
+	const res = await request(url, {
+		method,
+		headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+		body: body === undefined ? undefined : JSON.stringify(body)
 	});
 	if (!(res instanceof Response)) return res;
 	if (!res.ok) {
 		const body = await res.json().catch(() => null);
-		return { kind: 'error', message: body?.error ?? `HTTP ${res.status}` };
+		return { kind: 'error', message: body?.error ?? `Couldn't save: Loom answered ${res.status}.` };
 	}
 	return { kind: 'ok' };
+}
+
+/** Set one habit's status for one day; null clears it. */
+export function putDay(habit: string, date: string, status: Status | null): Promise<SaveResult> {
+	return send('PUT', `/api/days/${date}/${habit}`, { status });
+}
+
+export type HabitsResult = { kind: 'ok'; habits: Habit[] } | Failure | { kind: 'error'; status: number };
+
+/** Every habit, archived ones included, in dashboard order. */
+export async function fetchHabits(): Promise<HabitsResult> {
+	const res = await request('/api/habits');
+	if (!(res instanceof Response)) return res;
+	if (!res.ok) return { kind: 'error', status: res.status };
+	return { kind: 'ok', habits: (await res.json()).habits };
+}
+
+export function createHabit(habit: HabitInput): Promise<SaveResult> {
+	return send('POST', '/api/habits', habit);
+}
+
+/** A new target applies from this week on; past weeks keep theirs. */
+export function updateHabit(key: string, habit: HabitInput): Promise<SaveResult> {
+	return send('PUT', `/api/habits/${key}`, habit);
+}
+
+/** Removes the habit and every day logged for it. */
+export function deleteHabit(key: string): Promise<SaveResult> {
+	return send('DELETE', `/api/habits/${key}`);
+}
+
+/** keys names every habit, archived ones too, in the new order. */
+export function reorderHabits(keys: string[]): Promise<SaveResult> {
+	return send('PUT', '/api/habit-order', { keys });
 }

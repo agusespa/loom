@@ -5,19 +5,21 @@
 	import { fetchWeek, putDay, type Status, type Week } from '#lib/api.ts';
 	import { addDays, ago, delta, fmt, isoWeek, pct } from '#lib/dates.ts';
 	import GoalList from '#lib/GoalList.svelte';
+	import HabitEditor from '#lib/HabitEditor.svelte';
 	import HabitGrid from '#lib/HabitGrid.svelte';
 	import InsightCards from '#lib/InsightCards.svelte';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
 	import SwipeNav from '#lib/SwipeNav.svelte';
 
-	// Everything comes from GET /api/week. n8n keeps it up to date; days can
-	// also be corrected here.
+	// Everything comes from GET /api/week. Habits are managed here; n8n marks
+	// days done from other apps, and days can be planned or corrected here.
 
 	let week = $state<Week | null>(null);
 	let current = $state<string | null>(null); // the Monday shown, null = this week
 	let latestStart = $state<string | null>(null); // this week's Monday, from the server
 	let banner = $state<'offline' | 'expired' | { status: number } | null>(null);
 	let loading = $state(true);
+	let editingHabits = $state(false);
 	// The band is two pieces: the header (sticky) and the insight cards (scroll away). One gradient
 	// is sized across both so they read as a single band.
 	let topH = $state(0);
@@ -125,10 +127,10 @@
 	};
 
 	function headline(w: Week): string {
-		const { done, missed, planned, adherence } = w.summary;
+		const { done, missed, open, adherence } = w.summary;
 		const now = isCurrent;
-		if (done + missed + planned === 0) return now ? 'Nothing planned yet' : 'Quiet week';
-		if (adherence === null) return planned ? `${planned} planned` : 'Week ahead';
+		if (done + missed + open === 0) return now ? 'No habits yet' : 'Quiet week';
+		if (adherence === null) return 'Week ahead';
 		return HEADLINES[tier(adherence)][now ? 0 : 1];
 	}
 
@@ -144,6 +146,7 @@
 </script>
 
 <PullToRefresh onrefresh={load} />
+<HabitEditor bind:open={editingHabits} today={week?.today} onchange={load} />
 
 <main>
 	<div class="band band-top" style:--band-h={bandH} bind:offsetHeight={topH}>
@@ -174,7 +177,7 @@
 				</div>
 				<h1>{week ? headline(week) : loading ? 'Loading…' : 'Loom'}</h1>
 			</div>
-			<!-- No score yet (nothing planned done or missed): no score card at all. -->
+			<!-- No score yet (nothing done or missed): no score card at all. -->
 			{#if week && week.summary.adherence !== null}
 				{@const a = week.summary.adherence}
 				{@const d = delta(a, week.prev_adherence)}
@@ -220,8 +223,17 @@
 	{#if week}
 		<SwipeNav canPrev={!!week} canNext={!!week && !isCurrent} onswipe={go}>
 			<section>
-				<div class="sec"><span>Habits</span></div>
-				<HabitGrid habits={week.habits} today={week.today} {isCurrent} onedit={edit} />
+				<div class="sec">
+					<span>Habits</span>
+					<button type="button" class="sec-action" onclick={() => (editingHabits = true)}>Edit</button>
+				</div>
+				{#if week.habits.length}
+					<HabitGrid habits={week.habits} today={week.today} {isCurrent} onedit={edit} />
+				{:else}
+					<div class="empty-list">
+						{isCurrent ? 'No habits yet: add one with Edit.' : 'No habits this week.'}
+					</div>
+				{/if}
 			</section>
 
 			<section>

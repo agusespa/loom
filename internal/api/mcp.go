@@ -17,9 +17,9 @@ const mcpInstructions = `Loom holds the user's habits, a status for each habit o
 
 Dates are YYYY-MM-DD in the user's time zone. A tracker day starts at %02d:00 and runs until then the next morning, so something done after midnight belongs to the day before; get_week says which day is today. Weeks run Monday to Sunday.
 
-A plannable habit (say, a scheduled workout) can be planned, done or missed on a day and counts toward adherence: done / (done + missed). Any other habit is only ever done. A day with no status is blank. Archived habits keep their history but are left out of the week.
+Each habit has a weekly target: the days a week it should be done (7 is every day). A day can be done, planned (an intention, which counts neither way), or blank. Adherence is done / (done + missed): days done count up to the target, and a week's missed days are the part of its target it no longer has days left for. A habit's usual days are planned automatically each week. Archived habits keep their history but are left out of the week.
 
-Automations set most days from the user's calendar and apps. What you set counts as the user's own correction, as if they had tapped it in the app; automations only plan blank days and only close out planned ones, so they won't undo it.
+What you set counts as the user's own correction, as if they had tapped it in the app; automations only mark days done and never undo it. Habits are added and changed in the app.
 
 Goals are copied in from elsewhere and can't be changed here. Changes reach the user's phone on its next refresh.`
 
@@ -44,15 +44,15 @@ type weekArgs struct {
 }
 
 type daysArgs struct {
-	Status string `json:"status" jsonschema:"planned, done or missed"`
+	Status string `json:"status" jsonschema:"planned or done"`
 	Before string `json:"before,omitempty" jsonschema:"only days strictly before this date, YYYY-MM-DD; leave out for all"`
 }
 
 type setDayArgs struct {
 	Date   string   `json:"date" jsonschema:"the tracker day, YYYY-MM-DD"`
 	Habit  string   `json:"habit" jsonschema:"habit key from list_habits, e.g. workout"`
-	Status string   `json:"status" jsonschema:"planned, done or missed; a habit that isn't plannable can only be done"`
-	OnlyIf []string `json:"only_if,omitempty" jsonschema:"set it only if the day's current status is one of these: blank (no status), planned, done or missed; leave out to always set it"`
+	Status string   `json:"status" jsonschema:"done, or planned to plan it"`
+	OnlyIf []string `json:"only_if,omitempty" jsonschema:"set it only if the day's current status is one of these: blank (no status), planned or done; leave out to always set it"`
 }
 
 type dayArgs struct {
@@ -83,7 +83,7 @@ func newMCPServer(s *store.Store, clock Clock) *mcp.Server {
 		Name:  "get_week",
 		Title: "Get week",
 		Description: "One week, Monday to Sunday, as the dashboard shows it: each habit's status on each day and who set it (app for the user, n8n for an automation), " +
-			"the week's done, missed and planned counts and adherence, last week's adherence, both goal lists, " +
+			"each habit's target for the week, the week's done, missed and open counts toward the targets and adherence, last week's adherence, both goal lists, " +
 			"and streaks and adherence over the last 8 weeks. today is the current tracker day.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in weekArgs) (*mcp.CallToolResult, weekOut, error) {
@@ -106,17 +106,17 @@ func newMCPServer(s *store.Store, clock Clock) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_habits",
 		Title:       "List habits",
-		Description: "Every habit in dashboard order, archived ones included, with its key, name and whether it is plannable.",
+		Description: "Every habit in dashboard order, archived ones included, with its key, name, weekly target, usual days and the day it counts from.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, habitList, error) {
-		habits, err := s.Habits(ctx)
+		habits, err := s.Habits(ctx, clock.Today())
 		return nil, habitList{Habits: habits}, toolError("list habits", err)
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_days",
 		Title:       "List days",
-		Description: "Every day with the given status across all habits, oldest first, optionally only before a date (e.g. sessions still planned before today).",
+		Description: "Every day with the given status across all habits, oldest first, optionally only before a date (e.g. plans that lapsed before today).",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in daysArgs) (*mcp.CallToolResult, dayList, error) {
 		days, err := s.Days(ctx, in.Status, in.Before)

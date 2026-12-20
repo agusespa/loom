@@ -26,6 +26,9 @@ func insightsFor(t *testing.T, s *Store, today string) Insights {
 
 func TestStreakDays(t *testing.T) {
 	s := open(t)
+	if _, err := s.db.Exec("UPDATE habit_targets SET target = 7 WHERE habit = 'writing'"); err != nil {
+		t.Fatal(err)
+	}
 	for _, d := range []string{"2026-11-14", "2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18"} {
 		put(t, s, "writing", d, ptr(StatusDone))
 	}
@@ -47,77 +50,130 @@ func TestStreakDays(t *testing.T) {
 	}
 }
 
-func TestStreakSessions(t *testing.T) {
-	s := open(t)
-	put(t, s, "workout", "2026-11-09", ptr(StatusMissed))
-	put(t, s, "workout", "2026-11-11", ptr(StatusDone))
-	put(t, s, "workout", "2026-11-14", ptr(StatusDone))
-	put(t, s, "workout", "2026-11-16", ptr(StatusDone))
-	put(t, s, "workout", "2026-11-18", ptr(StatusPlanned)) // still open: neither counts nor breaks
-	put(t, s, "dance", "2026-11-17", ptr(StatusDone))
-
-	in := insightsFor(t, s, "2026-11-18")
-	if in.Streak == nil || in.Streak.Habit != "workout" || in.Streak.Count != 3 || in.Streak.Unit != "sessions" {
-		t.Fatalf("streak: %+v", in.Streak)
-	}
-	put(t, s, "workout", "2026-11-18", ptr(StatusMissed))
-	if in := insightsFor(t, s, "2026-11-18"); in.Streak.Habit != "dance" || in.Streak.Count != 1 {
-		t.Fatalf("after a miss: %+v", in.Streak)
-	}
-}
-
 func eq(a *float64, want float64) bool { return a != nil && *a == want }
 
 func TestTrendAndAdherence(t *testing.T) {
 	s := open(t)
-	put(t, s, "workout", "2026-11-16", ptr(StatusDone))
-	put(t, s, "workout", "2026-11-10", ptr(StatusMissed))
-	put(t, s, "workout", "2026-10-20", ptr(StatusDone))
-	put(t, s, "workout", "2026-11-19", ptr(StatusDone))   // after today: outside
-	put(t, s, "workout", "2026-09-21", ptr(StatusMissed)) // 57 days before the 18th: the previous stretch
-	put(t, s, "dance", "2026-11-12", ptr(StatusDone))
-	// Writing starts on the 14th: no chances before it. Today (18th) isn't done yet.
-	for _, d := range []string{"2026-11-14", "2026-11-15", "2026-11-17"} {
-		put(t, s, "writing", d, ptr(StatusDone))
+	// Only workout (3 a week, from 7 Sep) has started.
+	if _, err := s.db.Exec("UPDATE habit_targets SET since = '2027-01-04' WHERE habit != 'workout'"); err != nil {
+		t.Fatal(err)
 	}
+	for _, d := range []string{
+		"2026-09-21",                                           // the stretch before
+		"2026-10-20",                                           // 1 of 3
+		"2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", // 4 of 3: the extra doesn't count
+		"2026-11-16", // this week, so far
+		"2026-11-19", // after today: outside
+	} {
+		put(t, s, "workout", d, ptr(StatusDone))
+	}
+	put(t, s, "workout", "2026-11-03", ptr(StatusPlanned)) // a lapsed plan changes nothing
 
 	in := insightsFor(t, s, "2026-11-18")
 	if in.AsOf != "2026-11-18" || len(in.Trend) != TrendWeeks {
 		t.Fatalf("as of %s, trend %v", in.AsOf, in.Trend)
 	}
-	// Oldest first: the weeks of 28 Sep ... 16 Nov. Week of 9 Nov: workout 0/1, dance 1/1,
-	// writing 2/2. This week, up to today: workout 1/1, writing 1/2.
-	if in.Trend[0] != nil || !eq(in.Trend[3], 1) || in.Trend[4] != nil || !eq(in.Trend[6], 0.75) || !eq(in.Trend[7], 2.0/3) {
+	// Oldest first: the weeks of 28 Sep ... 16 Nov. This week 1 done with
+	// Wednesday to Sunday left for the other 2: nothing missed yet.
+	if !eq(in.Trend[0], 0) || !eq(in.Trend[3], 1.0/3) || !eq(in.Trend[5], 0) || !eq(in.Trend[6], 1) || !eq(in.Trend[7], 1) {
 		t.Fatalf("trend: %v", in.Trend)
 	}
-	// Workout 2/3, dance 1/1, writing 3/4; before: workout 0/1.
-	if !eq(in.Adherence, 0.75) || !eq(in.PrevAdherence, 0) {
+	// 5 done; 3 missed in each of 5 empty weeks and 2 in the week of 19 Oct.
+	// Before: from 7 Sep, 1 done of 9.
+	if !eq(in.Adherence, 5.0/22) || !eq(in.PrevAdherence, 1.0/9) {
 		t.Fatalf("adherence %v, prev %v", in.Adherence, in.PrevAdherence)
 	}
-	got := map[string]HabitInsight{}
-	for _, h := range in.Habits {
-		got[h.Key] = h
+	if len(in.Habits) != 3 || in.Habits[1].Adherence != nil {
+		t.Fatalf("habits: %+v", in.Habits)
 	}
-	if w := got["workout"]; !eq(w.Adherence, 2.0/3) || !eq(w.PrevAdherence, 0) || w.Streak != 1 || w.Unit != "sessions" {
+	// The week under way neither counts nor breaks the run; last week met it.
+	if w := in.Habits[0]; w.Streak != 1 || w.Unit != "weeks" || w.Target != 3 || !eq(w.Adherence, 5.0/22) {
 		t.Fatalf("workout: %+v", w)
-	}
-	if d := got["dance"]; !eq(d.Adherence, 1) || d.PrevAdherence != nil {
-		t.Fatalf("dance: %+v", d)
-	}
-	if w := got["writing"]; !eq(w.Adherence, 0.75) || w.PrevAdherence != nil || w.Streak != 1 || w.Unit != "days" {
-		t.Fatalf("writing: %+v", w)
-	}
-
-	// Writing today makes it 4 of 5.
-	put(t, s, "writing", "2026-11-18", ptr(StatusDone))
-	for _, h := range insightsFor(t, s, "2026-11-18").Habits {
-		if h.Key == "writing" && !eq(h.Adherence, 0.8) {
-			t.Fatalf("writing with today: %+v", h)
-		}
 	}
 
 	// A past week counts up to its Sunday.
 	if in := insightsFor(t, s, "2026-12-30"); in.AsOf != "2026-11-22" {
 		t.Fatalf("past week as of %s", in.AsOf)
+	}
+}
+
+func TestWeeklyTarget(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	// Started on Thursday 5 Nov: that week's target shrinks to 2 of its 4 days left.
+	if _, err := s.CreateHabit(ctx, HabitInput{Name: "Guitar", Target: 3}, date(t, "2026-11-05")); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"2026-11-05", "2026-11-07",
+		"2026-11-09", "2026-11-11", "2026-11-13", "2026-11-14", // 4 of 3: the extra one doesn't count
+		"2026-11-16"} {
+		put(t, s, "guitar", d, ptr(StatusDone))
+	}
+	week := func(today string) (HabitWeek, HabitInsight) {
+		t.Helper()
+		w, err := s.Week(ctx, monday(t), date(t, today))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w.Habits[3], w.Insights.Habits[3]
+	}
+
+	// Wednesday: 1 of 3 so far, with the rest of the week to do the other 2.
+	h, g := week("2026-11-18")
+	if h.Key != "guitar" || h.Target != 3 || !eq(g.Adherence, 1) || g.Streak != 2 || g.Unit != "weeks" {
+		t.Fatalf("wednesday: %+v %+v", h, g)
+	}
+	// Saturday: still reachable on Saturday and Sunday.
+	if _, g := week("2026-11-21"); g.Streak != 2 {
+		t.Fatalf("saturday: %+v", g)
+	}
+	// Sunday morning: one can still be done today, the other is gone; the run is broken.
+	if _, g := week("2026-11-22"); g.Streak != 0 || !eq(g.Adherence, 6.0/7) {
+		t.Fatalf("sunday: %+v", g)
+	}
+	// Met by Friday (16th, 18th, 20th): the week counts toward the run before it ends.
+	put(t, s, "guitar", "2026-11-18", ptr(StatusDone))
+	put(t, s, "guitar", "2026-11-20", ptr(StatusDone))
+	if _, g := week("2026-11-20"); g.Streak != 3 {
+		t.Fatalf("met early: %+v", g)
+	}
+	// The week of 2 Nov shows guitar with its shrunk target; the week before doesn't show it.
+	w, err := s.Week(ctx, date(t, "2026-11-02"), date(t, "2026-11-20"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.Habits) != 4 || w.Habits[3].Target != 2 {
+		t.Fatalf("first week: %+v", w.Habits)
+	}
+	if w, _ := s.Week(ctx, date(t, "2026-10-26"), date(t, "2026-11-20")); len(w.Habits) != 3 {
+		t.Fatalf("before it started: %+v", w.Habits)
+	}
+}
+
+func TestStreakCountsByTheTargetThen(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	for _, d := range []string{"2026-11-09", "2026-11-10", "2026-11-11"} {
+		put(t, s, "workout", d, ptr(StatusDone))
+	}
+	// Daily from the next week on.
+	if _, err := s.UpdateHabit(ctx, "workout", HabitInput{Name: "Workout", Target: Daily}, date(t, "2026-11-17")); err != nil {
+		t.Fatal(err)
+	}
+	streakOf := func(monday, today string) HabitInsight {
+		w, err := s.Week(ctx, date(t, monday), date(t, today))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w.Insights.Habits[0]
+	}
+	// The week it met 3 still reads as a week's streak.
+	if h := streakOf("2026-11-09", "2026-11-17"); h.Streak != 1 || h.Unit != "weeks" || h.Target != 3 {
+		t.Fatalf("that week: %+v", h)
+	}
+	// This week counts days toward the daily target.
+	put(t, s, "workout", "2026-11-16", ptr(StatusDone))
+	if h := streakOf("2026-11-16", "2026-11-17"); h.Streak != 1 || h.Unit != "days" || h.Target != Daily {
+		t.Fatalf("this week: %+v", h)
 	}
 }

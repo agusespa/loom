@@ -7,18 +7,19 @@ import (
 )
 
 // HabitWeek is one habit with a slot for every day of the week (Monday first).
+// Its target is the week's goal (see weekGoal).
 type HabitWeek struct {
 	Habit
 	Days []Day `json:"days"`
 }
 
-// Summary counts the week. Adherence is done / (done + missed) over the
-// plannable habits that aren't archived, so habits that are never planned
-// can't inflate it; it is nil until something planned has been done or missed.
+// Summary counts the week toward the habits' targets (see weekTally).
+// Adherence is done / (done + missed), nil until something has been done or
+// missed. Open is what the targets still need this week.
 type Summary struct {
 	Done      int      `json:"done"`
 	Missed    int      `json:"missed"`
-	Planned   int      `json:"planned"`
+	Open      int      `json:"open"`
 	Adherence *float64 `json:"adherence"`
 }
 
@@ -40,12 +41,13 @@ type Week struct {
 // Week returns the 7 days starting at monday. today is the current tracker
 // day, which the insights count up to.
 func (s *Store) Week(ctx context.Context, monday, today time.Time) (*Week, error) {
-	all, err := s.Habits(ctx)
+	all, err := s.Habits(ctx, today)
 	if err != nil {
 		return nil, err
 	}
-	// Archived habits are left out of everything the dashboard shows.
-	habits := make([]Habit, 0, len(all))
+	// Archived habits are left out of everything the dashboard shows, and
+	// the grid shows only the habits that had started by the week's end.
+	var habits []Habit
 	for _, h := range all {
 		if !h.Archived {
 			habits = append(habits, h)
@@ -53,16 +55,21 @@ func (s *Store) Week(ctx context.Context, monday, today time.Time) (*Week, error
 	}
 	start := monday.Format(time.DateOnly)
 	end := monday.AddDate(0, 0, 6).Format(time.DateOnly)
-	w := &Week{Start: start, End: end, Habits: make([]HabitWeek, len(habits))}
+	w := &Week{Start: start, End: end, Habits: []HabitWeek{}}
 
 	index := map[string]int{}
-	for i, h := range habits {
+	for _, h := range habits {
+		goal, _, ok := h.weekGoal(monday)
+		if !ok {
+			continue
+		}
 		days := make([]Day, 7)
 		for d := range days {
 			days[d].Date = monday.AddDate(0, 0, d).Format(time.DateOnly)
 		}
-		w.Habits[i] = HabitWeek{Habit: h, Days: days}
-		index[h.Key] = i
+		h.Target = goal
+		index[h.Key] = len(w.Habits)
+		w.Habits = append(w.Habits, HabitWeek{Habit: h, Days: days})
 	}
 
 	rows, err := s.db.QueryContext(ctx,
@@ -95,14 +102,13 @@ func (s *Store) Week(ctx context.Context, monday, today time.Time) (*Week, error
 		return nil, err
 	}
 
-	if w.Summary, err = s.summary(ctx, start, end); err != nil {
+	if w.Summary, err = s.summary(ctx, habits, monday, today); err != nil {
 		return nil, err
 	}
 	if w.Insights, err = s.insights(ctx, habits, monday, today); err != nil {
 		return nil, err
 	}
-	last := monday.AddDate(0, 0, -7)
-	prev, err := s.summary(ctx, last.Format(time.DateOnly), last.AddDate(0, 0, 6).Format(time.DateOnly))
+	prev, err := s.summary(ctx, habits, monday.AddDate(0, 0, -7), today)
 	if err != nil {
 		return nil, err
 	}
@@ -127,21 +133,14 @@ func (s *Store) Week(ctx context.Context, monday, today time.Time) (*Week, error
 	return w, nil
 }
 
-func (s *Store) summary(ctx context.Context, start, end string) (Summary, error) {
-	var sum Summary
-	err := s.db.QueryRowContext(ctx, `
-		SELECT
-			count(*) FILTER (WHERE d.status = 'done'),
-			count(*) FILTER (WHERE d.status = 'missed'),
-			count(*) FILTER (WHERE d.status = 'planned')
-		FROM habit_days d JOIN habits h ON h.key = d.habit
-		WHERE h.plannable AND NOT h.archived AND d.date BETWEEN ? AND ?`, start, end).Scan(&sum.Done, &sum.Missed, &sum.Planned)
-	if err != nil {
-		return sum, err
+func (s *Store) summary(ctx context.Context, habits []Habit, monday, today time.Time) (Summary, error) {
+	var sum tally
+	for _, h := range habits {
+		t, err := s.weekTally(ctx, h, monday, monday.AddDate(0, 0, 6), today)
+		if err != nil {
+			return Summary{}, err
+		}
+		sum.add(t)
 	}
-	if resolved := sum.Done + sum.Missed; resolved > 0 {
-		a := float64(sum.Done) / float64(resolved)
-		sum.Adherence = &a
-	}
-	return sum, nil
+	return Summary{Done: sum.done, Missed: sum.missed, Open: sum.open, Adherence: sum.ratio()}, nil
 }

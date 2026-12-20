@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,13 @@ func newServer(t *testing.T, now string) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	// Workout 3, dance 4 and writing 4 a week, from well before these
+	// November tests.
+	for _, h := range []store.HabitInput{{Name: "Workout", Target: 3}, {Name: "Dance", Target: 4}, {Name: "Writing", Target: 4}} {
+		if _, err := s.CreateHabit(context.Background(), h, time.Date(2026, 9, 7, 0, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	loc, err := time.LoadLocation("Europe/Stockholm")
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +57,7 @@ func TestWriteThenReadWeek(t *testing.T) {
 	h := newServer(t, "2026-11-21 12:00")
 	for _, w := range []struct{ url, body string }{
 		{"/api/days/2026-11-16/workout", `{"status":"done"}`},
-		{"/api/days/2026-11-18/workout", `{"status":"missed"}`},
+		{"/api/days/2026-11-18/workout", `{"status":"planned"}`},
 		{"/api/days/2026-11-21/writing", `{"status":"done"}`},
 		{"/api/goals/short_term", `{"goals":[{"id":"g1","name":"Bench 100 kg","priority":"high","progress":0.92,"due":"2027-03-31","url":"https://app.notion.com/p/g1"}]}`},
 	} {
@@ -80,11 +88,49 @@ func TestWriteThenReadWeek(t *testing.T) {
 	if week.Start != "2026-11-16" || week.End != "2026-11-22" || week.Today != "2026-11-21" {
 		t.Fatalf("dates: %s..%s today %s", week.Start, week.End, week.Today)
 	}
-	if week.Summary.Done != 1 || week.Summary.Missed != 1 {
+	// Saturday, with Saturday and Sunday left: workout 1 of 3 (none missed yet),
+	// dance 0 of 4 (2 missed), writing 1 of 4 done today (2 missed).
+	if week.Summary.Done != 2 || week.Summary.Missed != 4 {
 		t.Fatalf("counts: %+v %+v", week.Habits[0], week.Summary)
 	}
 	if len(week.Goals.ShortTerm) != 1 || week.Goals.ShortTerm[0].Name != "Bench 100 kg" {
 		t.Fatalf("goals: %+v", week.Goals)
+	}
+}
+
+func TestHabitCRUD(t *testing.T) {
+	h := newServer(t, "2026-11-18 12:00")
+	rec := do(t, h, "POST", "/api/habits", `{"name":"Guitar","target":3,"usual_days":["fri"]}`)
+	if rec.Code != 201 || !strings.Contains(rec.Body.String(), `"key":"guitar","name":"Guitar","position":4,"target":3,"usual_days":["fri"],"since":"2026-11-18"`) {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	// Friday is planned at once.
+	rec = do(t, h, "GET", "/api/days?status=planned", "")
+	if !strings.Contains(rec.Body.String(), `{"date":"2026-11-20","habit":"guitar","status":"planned"}`) {
+		t.Fatalf("planned: %s", rec.Body)
+	}
+	if rec := do(t, h, "PUT", "/api/habits/guitar", `{"name":"Guitar","target":4,"usual_days":[],"archived":false}`); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"target":4`) {
+		t.Fatalf("update: %d %s", rec.Code, rec.Body)
+	}
+	for _, tc := range []struct {
+		method, url, body string
+		code              int
+	}{
+		{"POST", "/api/habits", `{"name":"Guitar","target":0}`, 400},
+		{"POST", "/api/habits", `{"name":"Guitar","target":3,"unknown":true}`, 400},
+		{"PUT", "/api/habits/juggling", `{"name":"Juggling","target":3}`, 404},
+		{"PUT", "/api/habit-order", `{"keys":["guitar","workout","dance","writing"]}`, 204},
+		{"PUT", "/api/habit-order", `{"keys":["guitar"]}`, 400},
+		{"DELETE", "/api/habits/guitar", "", 204},
+		{"DELETE", "/api/habits/guitar", "", 404},
+	} {
+		if rec := do(t, h, tc.method, tc.url, tc.body); rec.Code != tc.code {
+			t.Fatalf("%s %s %s: %d %s", tc.method, tc.url, tc.body, rec.Code, rec.Body)
+		}
+	}
+	rec = do(t, h, "GET", "/api/habits", "")
+	if strings.Contains(rec.Body.String(), "guitar") || !strings.Contains(rec.Body.String(), `"key":"workout","name":"Workout","position":2`) {
+		t.Fatalf("habits: %s", rec.Body)
 	}
 }
 
@@ -106,16 +152,13 @@ func TestConditionalDayWrites(t *testing.T) {
 		return res.Applied, res.Status
 	}
 
-	// Done logged by hand survives n8n's planning and close-out.
+	// Done logged by hand survives a plan made only for blank days.
 	write("PUT", "/api/days/2026-11-20/dance", `{"status":"done"}`)
 	if ok, st := write("PUT", "/api/days/2026-11-20/dance?if=blank", `{"status":"planned"}`); ok || *st != "done" {
 		t.Fatalf("plan over done: %v %v", ok, st)
 	}
-	if ok, st := write("PUT", "/api/days/2026-11-20/dance?if=planned", `{"status":"missed"}`); ok || *st != "done" {
-		t.Fatalf("close out done: %v %v", ok, st)
-	}
 
-	// The close-out finds what is still planned before today and resolves it.
+	// Plans that lapsed before today can be found and cleared.
 	write("PUT", "/api/days/2026-11-19/workout?if=blank", `{"status":"planned"}`)
 	write("PUT", "/api/days/2026-11-21/workout?if=blank", `{"status":"planned"}`)
 	rec := do(t, h, "GET", "/api/days?status=planned&before=2026-11-21", "")

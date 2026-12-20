@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Insights } from './api.ts';
+	import type { Insights, StreakUnit } from './api.ts';
 	import { slide } from 'svelte/transition';
 	import { delta, pct } from './dates.ts';
 	import { motion } from './motion.ts';
@@ -32,7 +32,7 @@
 	});
 	const last = $derived(points.at(-1));
 
-	function unit(n: number, u: 'sessions' | 'days'): string {
+	function unit(n: number, u: StreakUnit): string {
 		return n === 1 ? u.slice(0, -1) : u;
 	}
 </script>

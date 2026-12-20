@@ -97,7 +97,7 @@ func TestMCPTools(t *testing.T) {
 		t.Fatalf("set_day: %q %+v", msg, set)
 	}
 	// only_if leaves a day alone when its status isn't one of those listed.
-	if msg := call(t, cs, "set_day", map[string]any{"date": "2026-11-20", "habit": "workout", "status": "missed", "only_if": []string{"blank"}}, &set); msg != "" || set.Applied || *set.Status != "planned" {
+	if msg := call(t, cs, "set_day", map[string]any{"date": "2026-11-20", "habit": "workout", "status": "done", "only_if": []string{"blank"}}, &set); msg != "" || set.Applied || *set.Status != "planned" {
 		t.Fatalf("set_day only_if: %q %+v", msg, set)
 	}
 	call(t, cs, "set_day", map[string]any{"date": "2026-11-21", "habit": "writing", "status": "done"}, nil)
@@ -139,7 +139,7 @@ func TestMCPTools(t *testing.T) {
 		want string
 	}{
 		"unknown habit":     {"set_day", map[string]any{"date": "2026-11-20", "habit": "yoga", "status": "done"}, "list_habits"},
-		"not plannable":     {"set_day", map[string]any{"date": "2026-11-20", "habit": "writing", "status": "planned"}, "not plannable"},
+		"unknown status":    {"set_day", map[string]any{"date": "2026-11-20", "habit": "writing", "status": "unknown"}, "status"},
 		"bad status":        {"set_day", map[string]any{"date": "2026-11-20", "habit": "workout", "status": "skipped"}, "status"},
 		"bad condition":     {"set_day", map[string]any{"date": "2026-11-20", "habit": "workout", "status": "done", "only_if": []string{"empty"}}, "condition"},
 		"bad date":          {"clear_day", map[string]any{"date": "2026-02-30", "habit": "workout"}, "not a real date"},

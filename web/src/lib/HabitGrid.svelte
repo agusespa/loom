@@ -17,7 +17,7 @@
 	} = $props();
 
 	const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-	const LABEL: Record<Status, string> = { done: 'Done', missed: 'Missed', planned: 'Planned' };
+	const LABEL: Record<Status, string> = { done: 'Done', planned: 'Planned' };
 
 	let selected = $state<{ habit: string; date: string } | null>(null);
 	let saving = $state(false);
@@ -39,19 +39,16 @@
 		return h && d ? { habit: h, day: d } : null;
 	});
 
-	/** What the selected day can be set to (plus its current status): only plans for days ahead, and plannable habits only. */
+	/** What the selected day can be set to (plus its current status): done up to today, planned from today on. */
 	const choices = $derived.by((): Status[] => {
 		if (!sel) return [];
-		const future = sel.day.date > today;
-		const all: Status[] = sel.habit.plannable
-			? future
-				? ['planned']
-				: ['done', 'missed', 'planned']
-			: future
-				? []
-				: ['done'];
+		const d = sel.day.date;
+		const all: Status[] = d > today ? ['planned'] : d === today ? ['done', 'planned'] : ['done'];
 		return sel.day.status && !all.includes(sel.day.status) ? [...all, sel.day.status] : all;
 	});
+
+	/** Days done this week, toward the habit's target. */
+	const doneCount = (h: HabitWeek) => h.days.filter((d) => d.status === 'done').length;
 
 	/** Each habit wears one of the icon's thread colors, by position. */
 	const thread = (i: number) => `var(--thread-${i % 5})`;
@@ -109,16 +106,24 @@
 		</div>
 		{#each habits as h, i (h.key)}
 			<div class="row" role="row" style:--hc={thread(i)}>
-				<span class="name" role="rowheader">{h.name}</span>
+				<span class="name" role="rowheader">
+					<span class="label">{h.name}</span>
+					<span
+						class="tally"
+						class:met={doneCount(h) >= h.target}
+						aria-label="{doneCount(h)} of {h.target} this week">{doneCount(h)}/{h.target}</span
+					>
+				</span>
 				{#each h.days as d (d.date)}
 					<button
 						class="d {d.status ?? 'empty'}"
 						class:future={d.date > today}
+						class:lapsed={d.status === 'planned' && d.date < today}
 						class:today={isCurrent && d.date === today}
 						class:sel={selected?.habit === h.key && selected.date === d.date}
 						role="cell"
 						aria-label="{h.name}, {fmt(d.date, { weekday: 'long' })}: {d.status
-							? LABEL[d.status]
+							? LABEL[d.status] + (d.date < today && d.status === 'planned' ? ', not done' : '')
 							: 'nothing'}"
 						onclick={(e) => open(e, h.key, d.date)}
 					>

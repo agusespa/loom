@@ -1,12 +1,14 @@
 // Package store keeps habit days and the goals copied from Notion in SQLite.
 //
-// n8n logs habit days and copies goals in; the app corrects days by hand.
-// The store validates and records what it is sent; it holds no habit rules.
+// Habits are managed in the app. Each is done on some days of the week toward
+// a weekly target; days can be planned ahead, by hand or from the habit's
+// usual days. n8n marks days done from other apps and copies goals in.
 package store
 
 import (
 	"context"
 	"database/sql"
+	_ "embed"
 	"errors"
 	"fmt"
 	"math"
@@ -34,7 +36,6 @@ var ErrNotFound = errors.New("not found")
 const (
 	StatusPlanned = "planned"
 	StatusDone    = "done"
-	StatusMissed  = "missed"
 
 	ListShortTerm = "short_term"
 	ListPerennial = "perennial"
@@ -42,10 +43,7 @@ const (
 	maxText = 500
 )
 
-var (
-	dateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	keyRe  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
-)
+var dateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 type Store struct {
 	db  *sql.DB
@@ -54,7 +52,7 @@ type Store struct {
 
 // Open opens (creating if needed) the database at path and applies migrations.
 func Open(path string) (*Store, error) {
-	dsn := "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
+	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -63,6 +61,10 @@ func Open(path string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
 	if err := s.migrate(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if _, err := db.Exec("PRAGMA journal_mode = WAL"); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -92,53 +94,33 @@ func (s *Store) Ready(ctx context.Context) error {
 
 // The database enforces what it can on its own (types, formats, ranges), so a
 // bad write is refused even if it gets past the Go checks. Rules that need
-// another table, such as "only plannable habits can be planned or missed",
-// live in PutDay.
-var migrations = []string{
-	`CREATE TABLE habits (
-		key       TEXT PRIMARY KEY
-		          CHECK (length(key) BETWEEN 1 AND 32 AND key GLOB '[a-z]*' AND key NOT GLOB '*[^a-z0-9_]*'),
-		name      TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 40),
-		position  INTEGER NOT NULL,
-		plannable INTEGER NOT NULL CHECK (plannable IN (0, 1)),
-		-- Archived habits leave the screen but keep their history.
-		archived  INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))
-	) STRICT;
-	INSERT INTO habits (key, name, position, plannable) VALUES
-		('workout', 'Workout', 1, 1),
-		('dance',   'Dance',   2, 1),
-		('writing', 'Writing', 3, 0);
+// another row, such as which target applies to a week, live in Go.
+//
+//go:embed schema.sql
+var initialSchema string
 
-	-- One row per habit per tracker day that has a status; a blank day has no row.
-	-- A habit with history can't be deleted (archive it instead).
-	CREATE TABLE habit_days (
-		date       TEXT NOT NULL CHECK (date(date) IS date),
-		habit      TEXT NOT NULL REFERENCES habits(key) ON DELETE RESTRICT,
-		status     TEXT NOT NULL CHECK (status IN ('planned', 'done', 'missed')),
-		-- Who set it: 'app' (a correction made in the PWA) or 'n8n' (an automation).
-		source     TEXT NOT NULL CHECK (source IN ('app', 'n8n')),
-		updated_at INTEGER NOT NULL CHECK (updated_at > 0), -- Unix ms
-		PRIMARY KEY (date, habit)
-	) STRICT;
-
-	-- A copy of the Notion goal databases, replaced on every sync.
-	CREATE TABLE goals (
-		id        TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64), -- Notion page ID
-		list      TEXT NOT NULL CHECK (list IN ('short_term', 'perennial')),
-		name      TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 500),
-		type      TEXT CHECK (length(type) <= 40),
-		priority  INTEGER CHECK (priority IN (1, 2, 3)), -- 1 high, 2 mid, 3 low
-		progress  REAL CHECK (progress BETWEEN 0 AND 1),
-		due       TEXT CHECK (date(due) IS due),
-		url       TEXT NOT NULL CHECK (url LIKE 'https://%' AND length(url) <= 1000),
-		synced_at INTEGER NOT NULL CHECK (synced_at > 0) -- Unix ms
-	) STRICT;`,
-}
+var migrations = []string{initialSchema}
 
 func (s *Store) migrate() error {
 	var version int
 	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
+	}
+	// Version numbers alone cannot distinguish unrelated database layouts.
+	var id int
+	if err := s.db.QueryRow("PRAGMA application_id").Scan(&id); err != nil {
+		return err
+	}
+	if version == 0 {
+		var occupied bool
+		if err := s.db.QueryRow("SELECT EXISTS (SELECT 1 FROM sqlite_schema)").Scan(&occupied); err != nil {
+			return err
+		}
+		if occupied || id != 0 {
+			return errors.New("refusing to initialize a nonempty database")
+		}
+	} else if id != 0x4c4f4f4d {
+		return errors.New("incompatible database: run scripts/import_loom.py on a backup and use the new database")
 	}
 	if version > len(migrations) {
 		return fmt.Errorf("database schema version %d is newer than this build supports (%d)", version, len(migrations))
@@ -163,52 +145,6 @@ func (s *Store) migrate() error {
 	return nil
 }
 
-// ---------- habits ----------
-
-type Habit struct {
-	Key       string `json:"key"`
-	Name      string `json:"name"`
-	Position  int    `json:"position"`
-	Plannable bool   `json:"plannable"`
-	Archived  bool   `json:"archived"` // hidden from the dashboard, history kept
-}
-
-func (s *Store) Habits(ctx context.Context) ([]Habit, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT key, name, position, plannable, archived FROM habits ORDER BY position, key")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	habits := []Habit{}
-	for rows.Next() {
-		var h Habit
-		if err := rows.Scan(&h.Key, &h.Name, &h.Position, &h.Plannable, &h.Archived); err != nil {
-			return nil, err
-		}
-		habits = append(habits, h)
-	}
-	return habits, rows.Err()
-}
-
-// PutHabit creates or updates a habit. Plannable habits can be planned and
-// missed and count toward adherence; the others only ever get done. Habits
-// are never deleted: archive one to take it off the dashboard.
-func (s *Store) PutHabit(ctx context.Context, h Habit) error {
-	if !keyRe.MatchString(h.Key) {
-		return invalid("habit key must be lowercase letters, digits or _, starting with a letter")
-	}
-	h.Name = strings.TrimSpace(h.Name)
-	if h.Name == "" || utf8.RuneCountInString(h.Name) > 40 {
-		return invalid("habit name must be 1-40 characters")
-	}
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO habits (key, name, position, plannable, archived) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (key) DO UPDATE SET name = excluded.name, position = excluded.position,
-			plannable = excluded.plannable, archived = excluded.archived`,
-		h.Key, h.Name, h.Position, h.Plannable, h.Archived)
-	return err
-}
-
 // ---------- habit days ----------
 
 // Day is one habit on one tracker day. A nil Status means nothing is logged.
@@ -220,8 +156,9 @@ type Day struct {
 
 // Who set a day's status.
 const (
-	SourceApp = "app" // a correction made in the PWA
-	SourceN8n = "n8n" // an automation
+	SourceApp  = "app"  // the user: in the app, or through an assistant
+	SourceN8n  = "n8n"  // an automation
+	SourceLoom = "loom" // a plan Loom made from the habit's usual days
 )
 
 // Blank stands for "no status" in PutDay conditions.
@@ -231,23 +168,22 @@ const Blank = "blank"
 // a nil status clears it.
 //
 // When onlyIf is not empty the write happens only if the current status is
-// one of them (Blank for none), checked and written atomically. n8n uses it so
-// automations never undo what was logged by hand: plan only blank days, close
-// out only planned ones. It reports whether the write happened and the status
-// the day has afterwards.
+// one of them (Blank for none), checked and written atomically, so an
+// automation can avoid undoing what was logged by hand. It reports whether the
+// write happened and the status the day has afterwards.
 func (s *Store) PutDay(ctx context.Context, habit string, d Day, source string, onlyIf ...string) (applied bool, current *string, err error) {
 	if err := checkDate(d.Date); err != nil {
 		return false, nil, err
 	}
-	if source != SourceApp && source != SourceN8n {
-		return false, nil, invalid("source must be app or n8n")
+	if source != SourceApp && source != SourceN8n && source != SourceLoom {
+		return false, nil, invalid("source must be app, n8n or loom")
 	}
 	if d.Status != nil && !isStatus(*d.Status) {
-		return false, nil, invalid("status must be planned, done, missed or null")
+		return false, nil, invalid("status must be planned, done or null")
 	}
 	for _, c := range onlyIf {
 		if c != Blank && !isStatus(c) {
-			return false, nil, invalid("condition must be blank, planned, done or missed")
+			return false, nil, invalid("condition must be blank, planned or done")
 		}
 	}
 
@@ -257,16 +193,8 @@ func (s *Store) PutDay(ctx context.Context, habit string, d Day, source string, 
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var plannable bool
-	err = tx.QueryRowContext(ctx, "SELECT plannable FROM habits WHERE key = ?", habit).Scan(&plannable)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil, ErrNotFound
-	}
-	if err != nil {
+	if err := habitExists(ctx, tx, habit); err != nil {
 		return false, nil, err
-	}
-	if !plannable && d.Status != nil && *d.Status != StatusDone {
-		return false, nil, invalid("%s is not plannable: status must be done or null", habit)
 	}
 
 	err = tx.QueryRowContext(ctx, "SELECT status FROM habit_days WHERE date = ? AND habit = ?", d.Date, habit).Scan(&current)
@@ -295,6 +223,15 @@ func (s *Store) PutDay(ctx context.Context, habit string, d Day, source string, 
 	if err != nil {
 		return false, nil, err
 	}
+	// Done before the habit's first day: it counts from then instead.
+	if d.Status != nil && *d.Status == StatusDone {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE habit_targets SET since = ?1
+			WHERE habit = ?2 AND since = (SELECT min(since) FROM habit_targets WHERE habit = ?2) AND since > ?1`,
+			d.Date, habit); err != nil {
+			return false, nil, err
+		}
+	}
 	return true, d.Status, tx.Commit()
 }
 
@@ -306,11 +243,10 @@ type DayEntry struct {
 }
 
 // Days lists logged days with the given status, oldest first. A non-empty
-// before keeps only days strictly before it (n8n's 05:00 close-out asks for
-// days still planned before today).
+// before keeps only days strictly before it (say, plans that lapsed).
 func (s *Store) Days(ctx context.Context, status, before string) ([]DayEntry, error) {
 	if !isStatus(status) {
-		return nil, invalid("status must be planned, done or missed")
+		return nil, invalid("status must be planned or done")
 	}
 	if before == "" {
 		before = "9999-12-31"
@@ -336,7 +272,7 @@ func (s *Store) Days(ctx context.Context, status, before string) ([]DayEntry, er
 }
 
 func isStatus(s string) bool {
-	return s == StatusPlanned || s == StatusDone || s == StatusMissed
+	return s == StatusPlanned || s == StatusDone
 }
 
 func checkDate(date string) error {

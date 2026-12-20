@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { ensureHabits } from "./habits";
 
 /** Load the app and wait for the service worker to control the page. */
 async function openApp(page: Page) {
@@ -21,7 +22,9 @@ async function openApp(page: Page) {
 test("launches from the cached shell and last week without the network", async ({
   page,
   context,
+  request,
 }) => {
+  await ensureHabits(request);
   await openApp(page);
   const label = await page.locator(".week-label").textContent();
 

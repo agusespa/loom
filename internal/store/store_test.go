@@ -17,6 +17,13 @@ func open(t *testing.T) *Store {
 	}
 	s.now = func() time.Time { return time.UnixMilli(1_000) }
 	t.Cleanup(func() { _ = s.Close() })
+	// Workout 3, dance 4 and writing 4 a week, counted from a Monday well
+	// before the weeks the tests use.
+	for _, h := range []HabitInput{{Name: "Workout", Target: 3}, {Name: "Dance", Target: 4}, {Name: "Writing", Target: 4}} {
+		if _, err := s.CreateHabit(context.Background(), h, time.Date(2026, 9, 7, 0, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return s
 }
 
@@ -57,8 +64,7 @@ func TestPutDayValidation(t *testing.T) {
 		{"bad date", "workout", Day{Date: "2026-13-01", Status: ptr(StatusDone)}, nil},
 		{"bad format", "workout", Day{Date: "21/11/2026", Status: ptr(StatusDone)}, nil},
 		{"bad status", "workout", Day{Date: "2026-11-16", Status: ptr("Done")}, nil},
-		{"writing cannot be planned", "writing", Day{Date: "2026-11-16", Status: ptr(StatusPlanned)}, nil},
-		{"writing cannot be missed", "writing", Day{Date: "2026-11-16", Status: ptr(StatusMissed)}, nil},
+		{"unknown status", "workout", Day{Date: "2026-11-16", Status: ptr("unknown")}, nil},
 		{"bad condition", "workout", Day{Date: "2026-11-16", Status: ptr(StatusDone)}, []string{"empty"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,13 +92,13 @@ func TestWeek(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
 	put(t, s, "workout", "2026-11-16", ptr(StatusDone))
-	put(t, s, "workout", "2026-11-18", ptr(StatusMissed))
+	put(t, s, "workout", "2026-11-18", ptr(StatusPlanned)) // a plan that lapsed: counts neither way
 	put(t, s, "workout", "2026-11-20", ptr(StatusDone))
 	put(t, s, "dance", "2026-11-22", ptr(StatusPlanned))
 	put(t, s, "writing", "2026-11-17", ptr(StatusDone))
 	// Outside the week, and last week for the comparison.
 	put(t, s, "workout", "2026-11-23", ptr(StatusDone))
-	put(t, s, "workout", "2026-11-10", ptr(StatusMissed))
+	put(t, s, "workout", "2026-11-10", ptr(StatusDone))
 	put(t, s, "dance", "2026-11-12", ptr(StatusDone))
 
 	w, err := s.Week(ctx, monday(t), monday(t).AddDate(0, 0, 6))
@@ -102,24 +108,22 @@ func TestWeek(t *testing.T) {
 	if w.Start != "2026-11-16" || w.End != "2026-11-22" {
 		t.Fatalf("range %s..%s", w.Start, w.End)
 	}
-	if len(w.Habits) != 3 || w.Habits[0].Key != "workout" {
+	if len(w.Habits) != 3 || w.Habits[0].Key != "workout" || w.Habits[0].Target != 3 || w.Habits[1].Target != 4 {
 		t.Fatalf("habits: %+v", w.Habits)
 	}
 	workout := w.Habits[0]
-	if *workout.Days[2].Status != StatusMissed || workout.Days[1].Status != nil {
+	if *workout.Days[2].Status != StatusPlanned || workout.Days[1].Status != nil {
 		t.Fatalf("workout: %+v", workout)
 	}
 	if writing := w.Habits[2]; *writing.Days[1].Status != StatusDone {
 		t.Fatalf("writing: %+v", writing)
 	}
-	// Only plannable habits count: 2 done, 1 missed, 1 planned.
-	if w.Summary.Done != 2 || w.Summary.Missed != 1 || w.Summary.Planned != 1 {
+	// Sunday: workout 2 of 3, dance 0 of 4, writing 1 of 4, each with today left for one more.
+	if w.Summary.Done != 3 || w.Summary.Missed != 5 || w.Summary.Open != 3 || *w.Summary.Adherence != 3.0/8 {
 		t.Fatalf("summary: %+v", w.Summary)
 	}
-	if a := *w.Summary.Adherence; a < 0.66 || a > 0.67 {
-		t.Fatalf("adherence %v", a)
-	}
-	if w.PrevAdherence == nil || *w.PrevAdherence != 0.5 {
+	// Last week: workout 1 of 3, dance 1 of 4, writing 0 of 4.
+	if w.PrevAdherence == nil || *w.PrevAdherence != 2.0/11 {
 		t.Fatalf("prev adherence %v", w.PrevAdherence)
 	}
 	if w.UpdatedAt == nil || *w.UpdatedAt != 1_000 {
@@ -129,13 +133,13 @@ func TestWeek(t *testing.T) {
 
 func TestNullStatusClearsDay(t *testing.T) {
 	s := open(t)
-	put(t, s, "workout", "2026-11-16", ptr(StatusPlanned))
+	put(t, s, "workout", "2026-11-16", ptr(StatusDone))
 	put(t, s, "workout", "2026-11-16", nil)
-	w, err := s.Week(context.Background(), monday(t), monday(t).AddDate(0, 0, 6))
+	w, err := s.Week(context.Background(), monday(t), monday(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Habits[0].Days[0].Status != nil || w.Summary.Planned != 0 || w.Summary.Adherence != nil {
+	if w.Habits[0].Days[0].Status != nil || w.Summary.Done != 0 {
 		t.Fatalf("row not removed: %+v %+v", w.Habits[0].Days[0], w.Summary)
 	}
 }
@@ -144,31 +148,26 @@ func TestConditionalPut(t *testing.T) {
 	s := open(t)
 	day := "2026-11-16"
 
-	// 05:00 planning only fills a blank day.
+	// Planning only fills a blank day.
 	if ok, cur := put(t, s, "workout", day, ptr(StatusPlanned), Blank); !ok || *cur != StatusPlanned {
 		t.Fatalf("plan blank: %v %v", ok, cur)
 	}
-	// Logged done by hand; a later plan or close-out leaves it alone.
+	// Logged done by hand; a later plan leaves it alone.
 	put(t, s, "workout", day, ptr(StatusDone))
 	if ok, cur := put(t, s, "workout", day, ptr(StatusPlanned), Blank); ok || *cur != StatusDone {
 		t.Fatalf("plan over done: %v %v", ok, cur)
 	}
-	if ok, cur := put(t, s, "workout", day, ptr(StatusMissed), StatusPlanned); ok || *cur != StatusDone {
-		t.Fatalf("close out done: %v %v", ok, cur)
-	}
-	// Close-out of a planned day, either way.
+	// Clearing only a plan.
 	put(t, s, "dance", day, ptr(StatusPlanned))
 	if ok, cur := put(t, s, "dance", day, nil, StatusPlanned); !ok || cur != nil {
 		t.Fatalf("clear planned: %v %v", ok, cur)
 	}
-	// A blank day isn't closed out.
-	if ok, cur := put(t, s, "dance", day, ptr(StatusMissed), StatusPlanned); ok || cur != nil {
-		t.Fatalf("close out blank: %v %v", ok, cur)
+	if ok, cur := put(t, s, "workout", day, nil, StatusPlanned); ok || *cur != StatusDone {
+		t.Fatalf("clear done: %v %v", ok, cur)
 	}
 	// Several allowed statuses.
-	put(t, s, "dance", day, ptr(StatusMissed))
-	if ok, _ := put(t, s, "dance", day, ptr(StatusDone), Blank, StatusPlanned, StatusMissed); !ok {
-		t.Fatal("done over missed refused")
+	if ok, _ := put(t, s, "dance", day, ptr(StatusDone), Blank, StatusPlanned); !ok {
+		t.Fatal("done over blank refused")
 	}
 }
 
@@ -275,53 +274,6 @@ func TestReplaceGoalsValidation(t *testing.T) {
 	}
 }
 
-func TestPutHabit(t *testing.T) {
-	s := open(t)
-	ctx := context.Background()
-	if err := s.PutHabit(ctx, Habit{Key: "reading", Name: "Reading", Position: 5}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.PutHabit(ctx, Habit{Key: "Bad Key", Name: "x"}); err == nil {
-		t.Fatal("bad key accepted")
-	}
-	habits, err := s.Habits(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(habits) != 4 || habits[3].Key != "reading" || habits[3].Plannable {
-		t.Fatalf("habits: %+v", habits)
-	}
-}
-
-func TestArchivedHabitKeepsHistoryOffTheDashboard(t *testing.T) {
-	s := open(t)
-	ctx := context.Background()
-	put(t, s, "dance", "2026-11-16", ptr(StatusMissed))
-	put(t, s, "workout", "2026-11-16", ptr(StatusDone))
-	if err := s.PutHabit(ctx, Habit{Key: "dance", Name: "Dance", Position: 2, Plannable: true, Archived: true}); err != nil {
-		t.Fatal(err)
-	}
-	w, err := s.Week(ctx, monday(t), monday(t).AddDate(0, 0, 6))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(w.Habits) != 2 || w.Habits[1].Key != "writing" {
-		t.Fatalf("habits: %+v", w.Habits)
-	}
-	// The missed dance no longer counts against adherence.
-	if w.Summary.Missed != 0 || *w.Summary.Adherence != 1 {
-		t.Fatalf("summary: %+v", w.Summary)
-	}
-	var n int
-	if err := s.db.QueryRow("SELECT count(*) FROM habit_days WHERE habit = 'dance'").Scan(&n); err != nil || n != 1 {
-		t.Fatalf("history: %d %v", n, err)
-	}
-	// A habit with history can't be deleted.
-	if _, err := s.db.Exec("DELETE FROM habits WHERE key = 'dance'"); err == nil {
-		t.Fatal("habit with history deleted")
-	}
-}
-
 func TestSourceIsRecorded(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
@@ -350,13 +302,17 @@ func TestSourceIsRecorded(t *testing.T) {
 func TestSchemaConstraints(t *testing.T) {
 	s := open(t)
 	for _, q := range []string{
-		`INSERT INTO habits (key, name, position, plannable) VALUES ('Bad Key', 'X', 9, 0)`,
-		`INSERT INTO habits (key, name, position, plannable) VALUES ('9lives', 'X', 9, 0)`,
-		`INSERT INTO habits (key, name, position, plannable) VALUES ('reading', '  ', 9, 0)`,
-		`INSERT INTO habits (key, name, position, plannable) VALUES ('reading', 'Reading', 9, 2)`,
-		`INSERT INTO habits (key, name, position, plannable) VALUES ('reading', 'Reading', 'first', 0)`,
+		`INSERT INTO habits (key, name, position) VALUES ('Bad Key', 'X', 9)`,
+		`INSERT INTO habits (key, name, position) VALUES ('9lives', 'X', 9)`,
+		`INSERT INTO habits (key, name, position) VALUES ('reading', '  ', 9)`,
+		`INSERT INTO habits (key, name, position, usual_days) VALUES ('reading', 'Reading', 9, 128)`,
+		`INSERT INTO habits (key, name, position) VALUES ('reading', 'Reading', 'first')`,
+		`INSERT INTO habit_targets VALUES ('workout', '2026-11-16', 8)`,
+		`INSERT INTO habit_targets VALUES ('workout', '16/11/2026', 3)`,
+		`INSERT INTO habit_targets VALUES ('juggling', '2026-11-16', 3)`,
 		`INSERT INTO habit_days VALUES ('2026-13-01', 'workout', 'done', 'n8n', 1)`,
 		`INSERT INTO habit_days VALUES ('2026-11-16', 'workout', 'Done', 'n8n', 1)`,
+		`INSERT INTO habit_days VALUES ('2026-11-16', 'workout', 'unknown', 'n8n', 1)`,
 		`INSERT INTO habit_days VALUES ('2026-11-16', 'workout', 'done', 'cron', 1)`,
 		`INSERT INTO habit_days VALUES ('2026-11-16', 'juggling', 'done', 'n8n', 1)`,
 		`INSERT INTO habit_days VALUES ('2026-11-16', 'workout', 'done', 'n8n', 'now')`,
