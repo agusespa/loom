@@ -2,6 +2,8 @@
 
 /** A plan is an intention: it counts neither way. Missed is worked out from the targets. */
 export type Status = 'planned' | 'done';
+/** How a day shows: a plan whose day passed without it being done is lapsed, and reads as not done. */
+export type Mark = Status | 'lapsed';
 
 export interface Day {
 	date: string;

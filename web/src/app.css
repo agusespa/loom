@@ -575,9 +575,10 @@ h1 {
 	border: 1.5px dashed var(--planned);
 	color: var(--planned);
 }
-/* A plan whose day passed without it being done: it counts neither way, so it just fades. */
-.d.planned.lapsed {
-	opacity: 0.4;
+/* A plan whose day passed without it being done: not done, but it counts neither way, so it stays neutral. */
+.d.lapsed {
+	background: var(--tint);
+	color: var(--muted);
 }
 .d.empty::after {
 	content: '';
@@ -669,6 +670,10 @@ h1 {
 .swatch.planned {
 	border: 1.5px dashed var(--planned);
 	color: var(--planned);
+}
+.swatch.lapsed {
+	background: var(--tint);
+	color: var(--muted);
 }
 .swatch.empty {
 	border: 1px solid var(--border);

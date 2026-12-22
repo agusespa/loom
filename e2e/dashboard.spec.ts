@@ -203,3 +203,32 @@ test('edits one habit at a time and reorders without dragging', async ({ page, r
 	await list.getByLabel('Position of Workout').selectOption({ label: '1' });
 	await expect(page.getByRole('rowheader').first()).toContainText('Workout');
 });
+
+test('shows a plan whose day passed as not done', async ({ page, request }) => {
+	await ensureHabits(request);
+	const { today } = await (await request.get('/api/week')).json();
+	const monday = new Date(today + 'T00:00:00Z');
+	monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7) - 7);
+	const lastWeek = (n: number) => new Date(monday.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+	const added = await request.post('/api/habits', { data: { name: 'Piano', target: 2, usual_days: [] } });
+	expect(added.ok()).toBe(true);
+	try {
+		for (const [n, status] of ['done', 'planned'].entries()) {
+			const res = await request.put(`/api/days/${lastWeek(n)}/piano`, { data: { status } });
+			expect(res.ok()).toBe(true);
+		}
+		await page.goto('/');
+		await page.getByRole('button', { name: 'Previous week' }).click();
+		const piano = habitRow(page, 'Piano');
+		await piano.getByRole('cell', { name: 'Tuesday: Not done' }).click();
+		await expect(menu(page, 'Piano').getByRole('menuitemradio', { name: 'Not done' })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
+		// It can still be corrected.
+		await menu(page, 'Piano').getByRole('menuitemradio', { name: 'Done', exact: true }).click();
+		await expect(piano.getByRole('cell', { name: 'Tuesday: Done' })).toBeVisible();
+	} finally {
+		expect((await request.delete('/api/habits/piano')).ok()).toBe(true);
+	}
+});

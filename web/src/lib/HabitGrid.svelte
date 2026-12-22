@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { HabitWeek, Status } from './api.ts';
+	import type { HabitWeek, Mark, Status } from './api.ts';
 	import { fmt } from './dates.ts';
 	import StatusIcon from './StatusIcon.svelte';
 
@@ -17,7 +17,10 @@
 	} = $props();
 
 	const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-	const LABEL: Record<Status, string> = { done: 'Done', planned: 'Planned' };
+	const LABEL: Record<Mark, string> = { done: 'Done', planned: 'Planned', lapsed: 'Not done' };
+
+	const markOf = (status: Status, date: string): Mark =>
+		status === 'planned' && date < today ? 'lapsed' : status;
 
 	let selected = $state<{ habit: string; date: string } | null>(null);
 	let saving = $state(false);
@@ -115,19 +118,17 @@
 					>
 				</span>
 				{#each h.days as d (d.date)}
+					{@const mark = d.status && markOf(d.status, d.date)}
 					<button
-						class="d {d.status ?? 'empty'}"
+						class="d {mark ?? 'empty'}"
 						class:future={d.date > today}
-						class:lapsed={d.status === 'planned' && d.date < today}
 						class:today={isCurrent && d.date === today}
 						class:sel={selected?.habit === h.key && selected.date === d.date}
 						role="cell"
-						aria-label="{h.name}, {fmt(d.date, { weekday: 'long' })}: {d.status
-							? LABEL[d.status] + (d.date < today && d.status === 'planned' ? ', not done' : '')
-							: 'nothing'}"
+						aria-label="{h.name}, {fmt(d.date, { weekday: 'long' })}: {mark ? LABEL[mark] : 'nothing'}"
 						onclick={(e) => open(e, h.key, d.date)}
 					>
-						{#if d.status}<StatusIcon status={d.status} size={16} />{/if}
+						{#if mark}<StatusIcon status={mark} size={16} />{/if}
 					</button>
 				{/each}
 			</div>
@@ -149,6 +150,7 @@
 			</div>
 			{#if choices.length}
 				{#each choices as s (s)}
+					{@const mark = markOf(s, sel.day.date)}
 					<button
 						class="menu-item"
 						role="menuitemradio"
@@ -156,7 +158,7 @@
 						disabled={saving}
 						onclick={() => set(s)}
 					>
-						<span class="swatch {s}"><StatusIcon status={s} size={11} /></span>{LABEL[s]}
+						<span class="swatch {mark}"><StatusIcon status={mark} size={11} /></span>{LABEL[mark]}
 						{#if sel.day.status === s}<span class="check">✓</span>{/if}
 					</button>
 				{/each}
