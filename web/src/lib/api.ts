@@ -1,4 +1,4 @@
-/** The shapes GET /api/week answers with; see internal/store/week.go. */
+/** The shapes the API answers with. The week's are in internal/store/week.go. */
 
 /** A plan is an intention: it counts neither way. Missed is worked out from the targets. */
 export type Status = 'planned' | 'done';
@@ -50,14 +50,52 @@ export interface Summary {
 
 export type Priority = 'high' | 'mid' | 'low';
 
+/** A short-term goal may have a due date; a perennial one is ongoing. */
+export type Horizon = 'short_term' | 'perennial';
+export type Outcome = 'achieved' | 'partly' | 'missed';
+
+/** How a goal went in one year. */
+export interface YearResult {
+	year: number;
+	outcome: Outcome;
+}
+
+/** The progress a goal had from a day on. */
+export interface ProgressEntry {
+	date: string;
+	progress: number;
+}
+
+/** A goal as GET /api/goals lists it; see internal/store/goals.go. */
 export interface Goal {
-	id: string;
+	id: number;
+	horizon: Horizon;
 	name: string;
-	type: string | null;
 	priority: Priority | null;
-	progress: number | null;
+	/** Short-term goals only. */
 	due: string | null;
-	url: string;
+	/** The year it's being worked on for: the first one without a result. */
+	year: number;
+	/** null while it's open. */
+	closed_on: string | null;
+	/** Oldest first. A closed goal has at least one. */
+	results: YearResult[];
+	/** 0-1, the latest in history; null when it isn't tracked. */
+	progress: number | null;
+	/** Oldest first. */
+	history: ProgressEntry[];
+}
+
+/** What the app sends to add or change a goal. A null progress leaves it as it is. */
+export type GoalInput = Pick<Goal, 'horizon' | 'name' | 'priority' | 'due' | 'progress' | 'results'> & {
+	closed: boolean;
+};
+
+export interface Goals {
+	goals: Goal[];
+	today: string;
+	/** The year being planned: from 15 December on, the next one. Open goals for an earlier one are up for review. */
+	year: number;
 }
 
 export interface Streak {
@@ -99,7 +137,6 @@ export interface Week {
 	habits: HabitWeek[];
 	summary: Summary;
 	prev_adherence: number | null;
-	goals: { short_term: Goal[]; perennial: Goal[] };
 	insights: Insights;
 	updated_at: number | null;
 }
@@ -135,6 +172,15 @@ export async function fetchWeek(start: string | null): Promise<WeekResult> {
 }
 
 export type SaveResult = { kind: 'ok' } | Failure | { kind: 'error'; message: string };
+
+/** What to tell the user when a load or a save didn't go through. */
+export function failureText(
+	res: Failure | { kind: 'error'; message: string } | { kind: 'error'; status: number }
+): string {
+	if (res.kind === 'expired') return 'Sign in again to save.';
+	if (res.kind === 'offline') return "Couldn't reach Loom.";
+	return 'message' in res ? res.message : `Loom answered ${res.status}.`;
+}
 
 /** Send a write; the answer's body, if any, is dropped. */
 async function send(method: string, url: string, body?: unknown): Promise<SaveResult> {
@@ -183,4 +229,28 @@ export function deleteHabit(key: string): Promise<SaveResult> {
 /** keys names every habit, archived ones too, in the new order. */
 export function reorderHabits(keys: string[]): Promise<SaveResult> {
 	return send('PUT', '/api/habit-order', { keys });
+}
+
+export type GoalsResult = ({ kind: 'ok' } & Goals) | Failure | { kind: 'error'; status: number };
+
+/** Every goal, closed ones included, by priority and due date. */
+export async function fetchGoals(): Promise<GoalsResult> {
+	const res = await request('/api/goals');
+	if (!(res instanceof Response)) return res;
+	if (!res.ok) return { kind: 'error', status: res.status };
+	const { goals, today, year } = await res.json();
+	return { kind: 'ok', goals, today, year };
+}
+
+export function createGoal(goal: GoalInput): Promise<SaveResult> {
+	return send('POST', '/api/goals', goal);
+}
+
+export function updateGoal(id: number, goal: GoalInput): Promise<SaveResult> {
+	return send('PUT', `/api/goals/${id}`, goal);
+}
+
+/** Removes the goal with its results and progress history. */
+export function deleteGoal(id: number): Promise<SaveResult> {
+	return send('DELETE', `/api/goals/${id}`);
 }

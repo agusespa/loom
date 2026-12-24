@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { ensureHabits } from './habits';
 
-/** Mark Workout done today the way n8n would, and add the goals; returns the tracker date. */
+/** Mark Workout done today the way n8n would; returns the tracker date. */
 async function seed(request: APIRequestContext): Promise<string> {
 	await ensureHabits(request);
 	const res = await request.get('/api/week');
@@ -13,10 +13,6 @@ async function seed(request: APIRequestContext): Promise<string> {
 	};
 	await put(`/api/days/${today}/workout`, { status: 'done' });
 	await put(`/api/days/${today}/dance`, { status: null });
-	await put('/api/goals/short_term', {
-		goals: [{ id: 's1', name: 'Bench 100 kg', priority: 'high', progress: 0.5, url: 'https://www.notion.so/s1' }]
-	});
-	await put('/api/goals/perennial', { goals: [] });
 	return today;
 }
 
@@ -24,7 +20,7 @@ const habitRow = (page: Page, name: string) =>
 	page.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
 const menu = (page: Page, name: string) => page.getByRole('menu', { name: `Set ${name}` });
 
-test('shows the week, its details and the goals', async ({ page, request }) => {
+test('shows the week and its details', async ({ page, request }) => {
 	const today = new Date((await seed(request)) + 'T00:00:00Z');
 	const weekday = today.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
 	const left = 7 - (today.getUTCDay() || 7);
@@ -70,11 +66,6 @@ test('shows the week, its details and the goals', async ({ page, request }) => {
 	);
 	await cards.click();
 	await expect(table).toBeHidden();
-
-	const goal = page.getByRole('link', { name: /Bench 100 kg/ });
-	await expect(goal).toHaveAttribute('href', 'https://www.notion.so/s1');
-	await expect(goal).toContainText('50%');
-	await expect(page.getByText('No open goals.')).toBeVisible();
 
 	// Last week the habits hadn't started, and there's no going past this week.
 	await page.getByRole('button', { name: 'Previous week' }).click();

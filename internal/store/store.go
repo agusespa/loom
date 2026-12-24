@@ -1,8 +1,8 @@
-// Package store keeps habit days and the goals copied from Notion in SQLite.
+// Package store keeps habits, their days and goals in SQLite.
 //
-// Habits are managed in the app. Each is done on some days of the week toward
-// a weekly target; days can be planned ahead, by hand or from the habit's
-// usual days. n8n marks days done from other apps and copies goals in.
+// Habits and goals are managed in the app. Each habit is done on some days of
+// the week toward a weekly target; days can be planned ahead, by hand or from
+// the habit's usual days. n8n marks days done from other apps.
 package store
 
 import (
@@ -11,12 +11,9 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"math"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 )
@@ -36,11 +33,6 @@ var ErrNotFound = errors.New("not found")
 const (
 	StatusPlanned = "planned"
 	StatusDone    = "done"
-
-	ListShortTerm = "short_term"
-	ListPerennial = "perennial"
-
-	maxText = 500
 )
 
 var dateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
@@ -99,7 +91,10 @@ func (s *Store) Ready(ctx context.Context) error {
 //go:embed schema.sql
 var initialSchema string
 
-var migrations = []string{initialSchema}
+//go:embed goals.sql
+var ownGoals string
+
+var migrations = []string{initialSchema, ownGoals}
 
 func (s *Store) migrate() error {
 	var version int
@@ -283,117 +278,4 @@ func checkDate(date string) error {
 		return invalid("date %q is not a real date", date)
 	}
 	return nil
-}
-
-// ---------- goals ----------
-
-// Goal is a read-only copy of a goal page in Notion. ID is the Notion page ID.
-type Goal struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Type     *string  `json:"type"`
-	Priority *string  `json:"priority"` // high, mid or low
-	Progress *float64 `json:"progress"` // 0-1, as entered in Notion
-	Due      *string  `json:"due"`
-	URL      string   `json:"url"`
-}
-
-var priorities = map[string]int{"high": 1, "mid": 2, "low": 3}
-
-// ReplaceGoals makes list hold exactly goals. Each list is replaced on its
-// own, so a failed copy of one Notion database never empties the other.
-func (s *Store) ReplaceGoals(ctx context.Context, list string, goals []Goal) error {
-	if list != ListShortTerm && list != ListPerennial {
-		return invalid("list must be short_term or perennial")
-	}
-	if len(goals) > 500 {
-		return invalid("too many goals")
-	}
-	seen := map[string]bool{}
-	for i, g := range goals {
-		if g.ID == "" || len(g.ID) > 64 {
-			return invalid("goal %d: id is required", i)
-		}
-		if seen[g.ID] {
-			return invalid("goal %d: duplicate id %s", i, g.ID)
-		}
-		seen[g.ID] = true
-		if strings.TrimSpace(g.Name) == "" || utf8.RuneCountInString(g.Name) > maxText {
-			return invalid("goal %d: name must be 1-%d characters", i, maxText)
-		}
-		if !strings.HasPrefix(g.URL, "https://") || len(g.URL) > 1000 {
-			return invalid("goal %d: url must be an https link", i)
-		}
-		if g.Priority != nil {
-			if _, ok := priorities[*g.Priority]; !ok {
-				return invalid("goal %d: priority must be high, mid, low or null", i)
-			}
-		}
-		if g.Progress != nil && (math.IsNaN(*g.Progress) || *g.Progress < 0 || *g.Progress > 1) {
-			return invalid("goal %d: progress must be between 0 and 1", i)
-		}
-		if g.Due != nil {
-			if err := checkDate(*g.Due); err != nil {
-				return invalid("goal %d: due must be YYYY-MM-DD", i)
-			}
-		}
-		if g.Type != nil && utf8.RuneCountInString(*g.Type) > 40 {
-			return invalid("goal %d: type is too long", i)
-		}
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM goals WHERE list = ?", list); err != nil {
-		return err
-	}
-	now := s.nowMs()
-	for _, g := range goals {
-		var prio *int
-		if g.Priority != nil {
-			p := priorities[*g.Priority]
-			prio = &p
-		}
-		// ON CONFLICT: a goal moved between Notion databases keeps its page ID.
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO goals (id, list, name, type, priority, progress, due, url, synced_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (id) DO UPDATE SET list = excluded.list, name = excluded.name, type = excluded.type,
-				priority = excluded.priority, progress = excluded.progress, due = excluded.due,
-				url = excluded.url, synced_at = excluded.synced_at`,
-			g.ID, list, strings.TrimSpace(g.Name), g.Type, prio, g.Progress, g.Due, g.URL, now); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
-// Goals returns one list ordered like the Notion views: priority, then
-// due date, then least progress first.
-func (s *Store) Goals(ctx context.Context, list string) ([]Goal, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, type, priority, progress, due, url FROM goals WHERE list = ?
-		ORDER BY priority IS NULL, priority, due IS NULL, due, progress, name`, list)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	names := map[int]string{1: "high", 2: "mid", 3: "low"}
-	goals := []Goal{}
-	for rows.Next() {
-		var g Goal
-		var prio *int
-		if err := rows.Scan(&g.ID, &g.Name, &g.Type, &prio, &g.Progress, &g.Due, &g.URL); err != nil {
-			return nil, err
-		}
-		if prio != nil {
-			p := names[*prio]
-			g.Priority = &p
-		}
-		goals = append(goals, g)
-	}
-	return goals, rows.Err()
 }

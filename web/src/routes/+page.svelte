@@ -4,7 +4,6 @@
 	import { onMount } from 'svelte';
 	import { fetchWeek, putDay, type Status, type Week } from '#lib/api.ts';
 	import { addDays, ago, delta, fmt, isoWeek, pct } from '#lib/dates.ts';
-	import GoalList from '#lib/GoalList.svelte';
 	import Pencil from '#lib/Pencil.svelte';
 	import HabitEditor from '#lib/HabitEditor.svelte';
 	import HabitGrid from '#lib/HabitGrid.svelte';
@@ -245,16 +244,6 @@
 				{:else}
 					<div class="empty-list">No habits this week.</div>
 				{/if}
-			</section>
-
-			<section>
-				<div class="sec"><span>Short-term goals</span></div>
-				<GoalList goals={week.goals.short_term} today={week.today} />
-			</section>
-
-			<section>
-				<div class="sec"><span>Perennial goals</span></div>
-				<GoalList goals={week.goals.perennial} today={week.today} />
 			</section>
 		</SwipeNav>
 	{/if}

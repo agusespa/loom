@@ -203,77 +203,6 @@ func TestDays(t *testing.T) {
 	}
 }
 
-func TestReplaceGoals(t *testing.T) {
-	s := open(t)
-	ctx := context.Background()
-	short := []Goal{
-		{ID: "a", Name: "Low one", Priority: ptr("low"), URL: "https://app.notion.com/p/a"},
-		{ID: "b", Name: "High later", Priority: ptr("high"), Due: ptr("2027-03-31"), Progress: ptr(0.9), URL: "https://app.notion.com/p/b"},
-		{ID: "c", Name: "High sooner", Priority: ptr("high"), Due: ptr("2026-12-31"), URL: "https://app.notion.com/p/c"},
-	}
-	if err := s.ReplaceGoals(ctx, ListShortTerm, short); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.ReplaceGoals(ctx, ListPerennial, []Goal{{ID: "p", Name: "Stay fit", URL: "https://app.notion.com/p/p"}}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := s.Goals(ctx, ListShortTerm)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 3 || got[0].ID != "c" || got[1].ID != "b" || got[2].ID != "a" || *got[0].Priority != "high" {
-		t.Fatalf("order: %+v", got)
-	}
-
-	// Replacing one list leaves the other alone and drops goals that are gone.
-	if err := s.ReplaceGoals(ctx, ListShortTerm, short[:1]); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := s.Goals(ctx, ListShortTerm); len(got) != 1 {
-		t.Fatalf("short-term after replace: %+v", got)
-	}
-	if got, _ := s.Goals(ctx, ListPerennial); len(got) != 1 {
-		t.Fatalf("perennial touched: %+v", got)
-	}
-
-	// A goal moved to the other database keeps its page ID.
-	if err := s.ReplaceGoals(ctx, ListPerennial, []Goal{{ID: "a", Name: "Low one", URL: "https://app.notion.com/p/a"}}); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := s.Goals(ctx, ListShortTerm); len(got) != 0 {
-		t.Fatalf("moved goal still short-term: %+v", got)
-	}
-}
-
-func TestReplaceGoalsValidation(t *testing.T) {
-	s := open(t)
-	ctx := context.Background()
-	ok := Goal{ID: "a", Name: "Goal", URL: "https://app.notion.com/p/a"}
-	for _, tc := range []struct {
-		name string
-		list string
-		goal func(Goal) Goal
-	}{
-		{"bad list", "long_term", func(g Goal) Goal { return g }},
-		{"no id", ListShortTerm, func(g Goal) Goal { g.ID = ""; return g }},
-		{"no name", ListShortTerm, func(g Goal) Goal { g.Name = " "; return g }},
-		{"http url", ListShortTerm, func(g Goal) Goal { g.URL = "javascript:alert(1)"; return g }},
-		{"bad priority", ListShortTerm, func(g Goal) Goal { g.Priority = ptr("High priority"); return g }},
-		{"progress over 1", ListShortTerm, func(g Goal) Goal { g.Progress = ptr(92.0); return g }},
-		{"bad due", ListShortTerm, func(g Goal) Goal { g.Due = ptr("31/03/2027"); return g }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var verr *ValidationError
-			if err := s.ReplaceGoals(ctx, tc.list, []Goal{tc.goal(ok)}); !errors.As(err, &verr) {
-				t.Fatalf("want validation error, got %v", err)
-			}
-		})
-	}
-	if err := s.ReplaceGoals(ctx, ListShortTerm, []Goal{ok, ok}); err == nil {
-		t.Fatal("duplicate ids accepted")
-	}
-}
-
 func TestSourceIsRecorded(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
@@ -301,6 +230,9 @@ func TestSourceIsRecorded(t *testing.T) {
 // The schema refuses bad rows on its own, without the Go checks.
 func TestSchemaConstraints(t *testing.T) {
 	s := open(t)
+	if g, err := s.CreateGoal(context.Background(), GoalInput{Horizon: HorizonPerennial, Name: "G"}, monday(t)); err != nil || g.ID != 1 {
+		t.Fatalf("goal: %+v %v", g, err)
+	}
 	for _, q := range []string{
 		`INSERT INTO habits (key, name, position) VALUES ('Bad Key', 'X', 9)`,
 		`INSERT INTO habits (key, name, position) VALUES ('9lives', 'X', 9)`,
@@ -316,11 +248,20 @@ func TestSchemaConstraints(t *testing.T) {
 		`INSERT INTO habit_days VALUES ('2026-11-16', 'workout', 'done', 'cron', 1)`,
 		`INSERT INTO habit_days VALUES ('2026-11-16', 'juggling', 'done', 'n8n', 1)`,
 		`INSERT INTO habit_days VALUES ('2026-11-16', 'workout', 'done', 'n8n', 'now')`,
-		`INSERT INTO goals (id, list, name, url, synced_at) VALUES ('g', 'someday', 'G', 'https://x', 1)`,
-		`INSERT INTO goals (id, list, name, url, synced_at) VALUES ('g', 'perennial', 'G', 'javascript:x', 1)`,
-		`INSERT INTO goals (id, list, name, priority, url, synced_at) VALUES ('g', 'perennial', 'G', 4, 'https://x', 1)`,
-		`INSERT INTO goals (id, list, name, progress, url, synced_at) VALUES ('g', 'perennial', 'G', 92, 'https://x', 1)`,
-		`INSERT INTO goals (id, list, name, due, url, synced_at) VALUES ('g', 'perennial', 'G', '31/03/2027', 'https://x', 1)`,
+		`INSERT INTO goals (horizon, name, priority, due, from_year, closed_on, created_at, updated_at) VALUES ('year', 'G', NULL, NULL, 2027, NULL, 1, 1)`,
+		`INSERT INTO goals (horizon, name, priority, due, from_year, closed_on, created_at, updated_at) VALUES ('perennial', ' ', NULL, NULL, 2027, NULL, 1, 1)`,
+		`INSERT INTO goals (horizon, name, priority, due, from_year, closed_on, created_at, updated_at) VALUES ('perennial', 'G', 4, NULL, 2027, NULL, 1, 1)`,
+		`INSERT INTO goals (horizon, name, priority, due, from_year, closed_on, created_at, updated_at) VALUES ('short_term', 'G', NULL, '31/03/2027', 2027, NULL, 1, 1)`,
+		`INSERT INTO goals (horizon, name, priority, due, from_year, closed_on, created_at, updated_at) VALUES ('perennial', 'G', NULL, '2027-03-31', 2027, NULL, 1, 1)`,
+		`INSERT INTO goals (horizon, name, priority, due, from_year, closed_on, created_at, updated_at) VALUES ('perennial', 'G', NULL, NULL, NULL, NULL, 1, 1)`,
+		`INSERT INTO goals (horizon, name, priority, due, from_year, closed_on, created_at, updated_at) VALUES ('perennial', 'G', NULL, NULL, 27, NULL, 1, 1)`,
+		`INSERT INTO goals (horizon, name, priority, due, from_year, closed_on, created_at, updated_at) VALUES ('perennial', 'G', NULL, NULL, 2027, '16/11/2026', 1, 1)`,
+		`INSERT INTO goal_results VALUES (1, 2026, 'failed')`,
+		`INSERT INTO goal_results VALUES (1, 26, 'missed')`,
+		`INSERT INTO goal_results VALUES (99, 2026, 'missed')`,
+		`INSERT INTO goal_progress VALUES (1, '2026-11-16', 92)`,
+		`INSERT INTO goal_progress VALUES (1, '16/11/2026', 0.5)`,
+		`INSERT INTO goal_progress VALUES (99, '2026-11-16', 0.5)`,
 	} {
 		if _, err := s.db.Exec(q); err == nil {
 			t.Errorf("accepted: %s", q)

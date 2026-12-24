@@ -59,7 +59,6 @@ func TestWriteThenReadWeek(t *testing.T) {
 		{"/api/days/2026-11-16/workout", `{"status":"done"}`},
 		{"/api/days/2026-11-18/workout", `{"status":"planned"}`},
 		{"/api/days/2026-11-21/writing", `{"status":"done"}`},
-		{"/api/goals/short_term", `{"goals":[{"id":"g1","name":"Bench 100 kg","priority":"high","progress":0.92,"due":"2027-03-31","url":"https://app.notion.com/p/g1"}]}`},
 	} {
 		if rec := do(t, h, "PUT", w.url, w.body); rec.Code != 200 {
 			t.Fatalf("PUT %s: %d %s", w.url, rec.Code, rec.Body)
@@ -78,9 +77,6 @@ func TestWriteThenReadWeek(t *testing.T) {
 			Days []struct{ Status *string }
 		}
 		Summary struct{ Done, Missed int }
-		Goals   struct {
-			ShortTerm []struct{ Name string } `json:"short_term"`
-		}
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &week); err != nil {
 		t.Fatal(err)
@@ -92,9 +88,6 @@ func TestWriteThenReadWeek(t *testing.T) {
 	// dance 0 of 4 (2 missed), writing 1 of 4 done today (2 missed).
 	if week.Summary.Done != 2 || week.Summary.Missed != 4 {
 		t.Fatalf("counts: %+v %+v", week.Habits[0], week.Summary)
-	}
-	if len(week.Goals.ShortTerm) != 1 || week.Goals.ShortTerm[0].Name != "Bench 100 kg" {
-		t.Fatalf("goals: %+v", week.Goals)
 	}
 }
 
@@ -131,6 +124,29 @@ func TestHabitCRUD(t *testing.T) {
 	rec = do(t, h, "GET", "/api/habits", "")
 	if strings.Contains(rec.Body.String(), "guitar") || !strings.Contains(rec.Body.String(), `"key":"workout","name":"Workout","position":2`) {
 		t.Fatalf("habits: %s", rec.Body)
+	}
+}
+
+func TestGoalCRUD(t *testing.T) {
+	h := newServer(t, "2026-11-21 12:00")
+	rec := do(t, h, "POST", "/api/goals", `{"horizon":"short_term","name":"Bench 100 kg","priority":"high","due":"2027-03-31","progress":0.5}`)
+	if rec.Code != 201 || !strings.Contains(rec.Body.String(), `"id":1,"horizon":"short_term","name":"Bench 100 kg","priority":"high","due":"2027-03-31"`) {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(t, h, "PUT", "/api/goals/1", `{"horizon":"short_term","name":"Bench 90 kg","results":[{"year":2026,"outcome":"achieved"}],"closed":true}`)
+	if rec.Code != 200 {
+		t.Fatalf("update: %d %s", rec.Code, rec.Body)
+	}
+	want := `{"goals":[{"id":1,"horizon":"short_term","name":"Bench 90 kg","priority":null,"due":null,"year":2027,"closed_on":"2026-11-21","results":[{"year":2026,"outcome":"achieved"}],` +
+		`"progress":0.5,"history":[{"date":"2026-11-21","progress":0.5}]}],"today":"2026-11-21","year":2026}`
+	if rec = do(t, h, "GET", "/api/goals", ""); strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	if rec = do(t, h, "DELETE", "/api/goals/1", ""); rec.Code != 204 {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	if rec = do(t, h, "GET", "/api/goals", ""); !strings.Contains(rec.Body.String(), `"goals":[]`) {
+		t.Fatalf("after delete: %s", rec.Body)
 	}
 }
 
@@ -232,8 +248,11 @@ func TestErrors(t *testing.T) {
 		{"PUT", "/api/days/2026-11-16/workout?if=empty", `{"status":"done"}`, 400},
 		{"GET", "/api/days", "", 400},
 		{"GET", "/api/days?status=planned&before=today", "", 400},
-		{"PUT", "/api/goals/short_term", `{}`, 400},
-		{"PUT", "/api/goals/someday", `{"goals":[]}`, 400},
+		{"POST", "/api/goals", `{"horizon":"someday","name":"G"}`, 400},
+		{"POST", "/api/goals", `{"horizon":"perennial","name":"G","url":"https://x"}`, 400},
+		{"PUT", "/api/goals/99", `{"horizon":"perennial","name":"G"}`, 404},
+		{"PUT", "/api/goals/short_term", `{"goals":[]}`, 404},
+		{"DELETE", "/api/goals/99", "", 404},
 		{"GET", "/api/week?start=2026-11-17", "", 400},
 		{"GET", "/api/nope", "", 404},
 	} {

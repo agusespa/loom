@@ -3,8 +3,9 @@
 
 Run python3 scripts/import_loom.py BACKUP.db NEW.db with Python 3.9+ and
 SQLite 3.37+. Keep the original until the new database has been verified.
-Point DB_PATH at NEW.db and resync goals from Notion. The output is private
-to the invoking user, so check ownership before running Loom in Docker.
+Point DB_PATH at NEW.db and add your goals in the app: they aren't copied. The
+output is private to the invoking user, so check ownership before running Loom
+in Docker.
 """
 
 import argparse
@@ -94,4 +95,4 @@ if __name__ == "__main__":
     except (OSError, sqlite3.Error, ValueError, KeyError) as error:
         parser.exit(1, f"Import failed: {error}\n")
     print(f"Imported {habits} habits, {days.get('done', 0)} done, "
-          f"{days.get('planned', 0)} planned. Skipped {missed} misses. Resync goals from Notion.")
+          f"{days.get('planned', 0)} planned. Skipped {missed} misses. Goals aren't copied: add them in the app.")

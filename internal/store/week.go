@@ -29,12 +29,8 @@ type Week struct {
 	Habits        []HabitWeek `json:"habits"`
 	Summary       Summary     `json:"summary"`
 	PrevAdherence *float64    `json:"prev_adherence"`
-	Goals         struct {
-		ShortTerm []Goal `json:"short_term"`
-		Perennial []Goal `json:"perennial"`
-	} `json:"goals"`
-	Insights Insights `json:"insights"`
-	// UpdatedAt is the latest write (ms), so the app can say how fresh it is.
+	Insights      Insights    `json:"insights"`
+	// UpdatedAt is the latest write to a day (ms), so the app can say how fresh it is.
 	UpdatedAt *int64 `json:"updated_at"`
 }
 
@@ -114,17 +110,8 @@ func (s *Store) Week(ctx context.Context, monday, today time.Time) (*Week, error
 	}
 	w.PrevAdherence = prev.Adherence
 
-	if w.Goals.ShortTerm, err = s.Goals(ctx, ListShortTerm); err != nil {
-		return nil, err
-	}
-	if w.Goals.Perennial, err = s.Goals(ctx, ListPerennial); err != nil {
-		return nil, err
-	}
-
 	var updated sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT max(t) FROM (SELECT max(updated_at) AS t FROM habit_days UNION ALL SELECT max(synced_at) FROM goals)`,
-	).Scan(&updated); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT max(updated_at) FROM habit_days").Scan(&updated); err != nil {
 		return nil, err
 	}
 	if updated.Valid {

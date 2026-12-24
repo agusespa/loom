@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { installErrorToasts } from '#lib/errors.ts';
@@ -8,10 +9,31 @@
 
 	let { children } = $props();
 
+	const TABS = [
+		{ href: '/', label: 'Habits', icon: 'M4 12.5l5 5L20 6.5' },
+		{
+			href: '/goals',
+			label: 'Goals',
+			icon: 'M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0M16.5 12a4.5 4.5 0 1 1-9 0a4.5 4.5 0 0 1 9 0M12 12h.01'
+		}
+	];
+
+	const tab = $derived(TABS.findIndex((t) => t.href === page.url.pathname));
+
 	onMount(installErrorToasts);
 </script>
 
 {@render children()}
+
+<nav class="tabs" aria-label="Sections" style:--tab={Math.max(tab, 0)}>
+	{#if tab >= 0}<span class="indicator" aria-hidden="true"></span>{/if}
+	{#each TABS as t, i (t.href)}
+		<a href={t.href} aria-current={i === tab ? 'page' : undefined}>
+			<svg viewBox="2 2 20 20" aria-hidden="true"><path d={t.icon} /></svg>
+			<span>{t.label}</span>
+		</a>
+	{/each}
+</nav>
 
 <!-- One short message at a time, as in Gympass: uncaught errors land here instead of failing silently. -->
 {#if toast.current}
@@ -30,10 +52,89 @@
 {/if}
 
 <style>
+	/* Floating pill tab bar, centered above the home indicator, as in Gympass. */
+	.tabs {
+		position: fixed;
+		left: 50%;
+		bottom: calc(env(safe-area-inset-bottom) + 2px);
+		transform: translateX(-50%);
+		z-index: 18;
+		display: flex;
+		width: min(calc(100% - 48px), 300px);
+		/* Gap between the bar's edge and the active tab's pill. */
+		--inset: 3px;
+		padding: var(--inset);
+		border-radius: 999px;
+		background: var(--glass);
+		-webkit-backdrop-filter: var(--glass-filter);
+		backdrop-filter: var(--glass-filter);
+		box-shadow: var(--glass-edge), var(--glass-shadow);
+	}
+
+	.tabs a {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		position: relative;
+		z-index: 1;
+		gap: 4px;
+		padding: 7px 0 8px;
+		border-radius: 999px;
+		color: var(--text);
+		font-size: 13px;
+		font-weight: 500;
+		line-height: 1;
+		text-decoration: none;
+		transition:
+			color 0.3s,
+			transform 0.15s;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
+	.tabs a:active {
+		transform: scale(0.94);
+	}
+
+	.tabs a[aria-current] {
+		color: var(--tab-current);
+	}
+
+	/* viewBox is cropped to the drawing so padding alone sets the spacing. */
+	.tabs svg {
+		width: 24px;
+		height: 24px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.6;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	/* The active tab's background, sliding under whichever tab is selected. */
+	.indicator {
+		position: absolute;
+		top: var(--inset);
+		bottom: var(--inset);
+		left: var(--inset);
+		width: calc(50% - var(--inset));
+		border-radius: 999px;
+		background: var(--tab-pill);
+		transform: translateX(calc(var(--tab) * 100%));
+		transition: transform 0.38s cubic-bezier(0.3, 1.3, 0.5, 1);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.indicator {
+			transition: none;
+		}
+	}
+
 	.toast {
 		position: fixed;
 		left: 50%;
-		bottom: calc(env(safe-area-inset-bottom) + 16px);
+		bottom: calc(env(safe-area-inset-bottom) + var(--tabs-h) + 20px);
 		transform: translateX(-50%);
 		z-index: 20;
 		display: flex;

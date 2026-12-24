@@ -68,7 +68,8 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args any, out any) s
 }
 
 func TestMCPTools(t *testing.T) {
-	cs := mcpSession(t, newServer(t, "2026-11-21 12:00"))
+	h := newServer(t, "2026-11-21 12:00")
+	cs := mcpSession(t, h)
 
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
@@ -77,13 +78,13 @@ func TestMCPTools(t *testing.T) {
 	var names []string
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
-		writes := tool.Name == "set_day" || tool.Name == "clear_day"
+		writes := tool.Name == "set_day" || tool.Name == "clear_day" || tool.Name == "set_goal_progress"
 		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint == writes {
 			t.Errorf("%s: read-only hint wrong", tool.Name)
 		}
 	}
 	slices.Sort(names)
-	if want := []string{"clear_day", "get_week", "list_days", "list_habits", "set_day"}; !slices.Equal(names, want) {
+	if want := []string{"clear_day", "get_week", "list_days", "list_goals", "list_habits", "set_day", "set_goal_progress"}; !slices.Equal(names, want) {
 		t.Fatalf("tools = %v", names)
 	}
 
@@ -106,6 +107,17 @@ func TestMCPTools(t *testing.T) {
 	if msg := call(t, cs, "list_days", map[string]any{"status": "planned", "before": "2026-11-21"}, &planned); msg != "" ||
 		!slices.Equal(planned.Days, []store.DayEntry{{Date: "2026-11-20", Habit: "workout", Status: "planned"}}) {
 		t.Fatalf("list_days: %q %+v", msg, planned)
+	}
+
+	do(t, h, "POST", "/api/goals", `{"horizon":"perennial","name":"Fluent Portuguese"}`)
+	var goal store.Goal
+	if msg := call(t, cs, "set_goal_progress", map[string]any{"id": 1, "progress": 0.4}, &goal); msg != "" || goal.Progress == nil || *goal.Progress != 0.4 {
+		t.Fatalf("set_goal_progress: %q %+v", msg, goal)
+	}
+	var goals goalList
+	if msg := call(t, cs, "list_goals", map[string]any{}, &goals); msg != "" || goals.Today != "2026-11-21" ||
+		len(goals.Goals) != 1 || !slices.Equal(goals.Goals[0].History, []store.ProgressEntry{{Date: "2026-11-21", Progress: 0.4}}) {
+		t.Fatalf("list_goals: %q %+v", msg, goals)
 	}
 
 	// The current week by default, with the assistant's writes as the user's.
@@ -138,6 +150,8 @@ func TestMCPTools(t *testing.T) {
 		args any
 		want string
 	}{
+		"unknown goal":      {"set_goal_progress", map[string]any{"id": 9, "progress": 0.4}, "list_goals"},
+		"progress over 1":   {"set_goal_progress", map[string]any{"id": 1, "progress": 40}, "between 0 and 1"},
 		"unknown habit":     {"set_day", map[string]any{"date": "2026-11-20", "habit": "yoga", "status": "done"}, "list_habits"},
 		"unknown status":    {"set_day", map[string]any{"date": "2026-11-20", "habit": "writing", "status": "unknown"}, "status"},
 		"bad status":        {"set_day", map[string]any{"date": "2026-11-20", "habit": "workout", "status": "skipped"}, "status"},

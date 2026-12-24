@@ -48,13 +48,18 @@ done
 put "/api/days/$(offset -7)/workout" '{"status":"done"}'
 put "/api/days/$(offset -3)/dance" '{"status":"done"}'
 
-put /api/goals/short_term '{"goals":[
-  {"id":"s1","name":"Bench 100 kg","type":"Performance","priority":"high","progress":0.92,"due":"2027-03-31","url":"https://www.notion.so/s1"},
-  {"id":"s2","name":"Read 24 books","type":"Outcome","priority":"mid","progress":0.79,"due":"2026-12-31","url":"https://www.notion.so/s2"},
-  {"id":"s3","name":"Learn a new dance routine","priority":"low","progress":0.3,"url":"https://www.notion.so/s3"}
-]}'
-put /api/goals/perennial '{"goals":[
-  {"id":"p1","name":"Train four times a week","type":"Performance","priority":"high","progress":0.75,"url":"https://www.notion.so/p1"},
-  {"id":"p2","name":"Write every day","type":"Performance","priority":"mid","progress":0.5,"url":"https://www.notion.so/p2"}
-]}'
+# Goals, unless there are some.
+if curl -fsS "$BASE/api/goals" | grep -q '"goals":\[\]'; then
+  y=$(date +%Y)
+  goal() { curl -fsS -X POST -H 'Content-Type: application/json' --data "$1" "$BASE/api/goals" >/dev/null; }
+  past() { printf '{"year":%d,"outcome":"%s"}' "$((y - $1))" "$2"; }
+  goal '{"horizon":"short_term","name":"Build a robot","closed":true,"results":['"$(past 1 achieved)"']}'
+  goal '{"horizon":"short_term","name":"Learn to juggle","closed":true,"results":['"$(past 2 missed),$(past 1 missed)"']}'
+  goal '{"horizon":"short_term","name":"Play a song on the piano","progress":0.4,"results":['"$(past 1 partly)"']}'
+  goal '{"horizon":"short_term","name":"Bench 100 kg","priority":"high","progress":0.9,"due":"'"$((y + 1))"'-03-31"}'
+  goal '{"horizon":"short_term","name":"Read 24 books","priority":"mid","progress":0.8,"due":"'"$y"'-01-31"}'
+  goal '{"horizon":"short_term","name":"Learn a new dance routine","priority":"low","progress":0.3}'
+  goal '{"horizon":"perennial","name":"Train four times a week","priority":"high","progress":0.75}'
+  goal '{"horizon":"perennial","name":"Write every day","priority":"mid","progress":0.5}'
+fi
 echo "seeded $BASE"

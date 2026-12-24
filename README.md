@@ -4,12 +4,12 @@
 
 A life dashboard you install on your phone as a PWA: this week's habits, how they compare with last week, and your goals.
 
-Loom is where habit days live. **Your automations do the tracking**: an n8n workflow (or anything else that can make HTTP requests) works out each habit's status from the sources you connect, such as a calendar, a fitness app or a phone shortcut, and copies your goals in from wherever you keep them. When an automation gets a day wrong, or something wasn't recorded, you fix it in the app: tap a day and pick a status.
+Loom is where habit days and goals live. **Your automations do the tracking**: an n8n workflow (or anything else that can make HTTP requests) works out each habit's status from the sources you connect, such as a calendar, a fitness app or a phone shortcut. When an automation gets a day wrong, or something wasn't recorded, you fix it in the app: tap a day and pick a status.
 
 ```
 Calendar, apps, shortcuts ─▶ automation ─▶ PUT /api/days/...   ─▶ SQLite ─▶ GET /api/week ─▶ PWA
-Goal tracker              ─▶ automation ─▶ PUT /api/goals/...  ─┤
-Corrections in the app                  ─▶ PUT /api/days/...   ─┘
+Corrections in the app                  ─▶ PUT /api/days/...   ─┤
+Goals in the app                        ─▶ /api/goals          ─┘
 ```
 
 Loom has no login of its own. Put it behind an access proxy such as Cloudflare Access, which is what protects edits made in the app, and let your automations call it over a private network.
@@ -26,7 +26,7 @@ Run `ghcr.io/agusespa/loom` (amd64 and arm64; tags `:X.Y.Z`, `:X.Y` and `:latest
 
 The tables are `STRICT` and carry their own checks (key and date formats, ranges, allowed values), so a bad write is refused even if it gets past the Go validation.
 
-**Goals** are read-only copies of goals you keep elsewhere. Progress is a number from 0 to 1. Tapping a goal opens its `url`.
+**Goals** are kept in the Goals tab (or with `GET` and `POST /api/goals`, and `PUT` and `DELETE /api/goals/{id}`). Each has a `horizon`: `short_term`, which may have a `due` date, or `perennial` for ongoing ones. Every year a goal is worked on ends with a result: `achieved`, `partly` or `missed`. From 15 December the tab is about next year's goals and offers a review of the year that is ending: you give each open goal its result and say whether it carries on into the next year or is closed. Loom never decides that by itself, so the review stays there until every goal has a result. A goal can also be closed at any other time, with a result for that year. Results are kept per year under History, and a goal that carries on keeps its progress. Progress is a number from 0 to 1. Every change to it is kept, one value a day, so the list can show how far a goal has moved in the last 30 days.
 
 **Adherence** is done / (done + missed), week by week. Days done count up to the habit's target; the rest of the target is still open while the week has days enough left to do it (today among them until it's done), and missed once it hasn't. A habit counts from the day it was added (or an earlier day logged done, which moves its start back), and in that first week its target shrinks to the share of the week left, so starting midweek isn't a failure. The header shows the week's adherence; the insight cards under it the last 8 weeks. Tap them for each habit's streak: days in a row for daily habits, and weeks in a row that met the target for the rest.
 
@@ -41,7 +41,7 @@ The tables are `STRICT` and carry their own checks (key and date formats, ranges
 
 ## MCP
 
-AI assistants can read and correct your habit days through the Model Context Protocol at `/mcp` (Streamable HTTP):
+AI assistants can read and correct your habit days, and follow your goals, through the Model Context Protocol at `/mcp` (Streamable HTTP):
 
 | Tool | Does |
 | --- | --- |
@@ -50,8 +50,10 @@ AI assistants can read and correct your habit days through the Model Context Pro
 | `list_days` | Days with a status, across habits, optionally before a date. |
 | `set_day` | Sets a habit's status on a day, optionally only if its current status is one of those given. |
 | `clear_day` | Leaves a habit's day blank. |
+| `list_goals` | Every goal, closed ones included, with its yearly results and its progress over time. |
+| `set_goal_progress` | Records a goal's progress as of today. |
 
-What an assistant sets counts as your own correction (`source` `app`), as if you had tapped it in the app. Goals and habits can't be changed through it.
+What an assistant sets counts as your own correction (`source` `app`), as if you had tapped it in the app. Habits can't be changed through it, and goals only in their progress.
 
 Through the tunnel, Access stops requests before they reach the app. How a client gets through depends on where it runs.
 

@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,8 +55,10 @@ func New(s *store.Store, static fs.FS, clock Clock) http.Handler {
 	mux.Handle("GET /api/days", daysHandler(s))
 	mux.Handle("PUT /api/days/{date}/{habit}", putDayHandler(s))
 	mux.Handle("DELETE /api/days/{date}/{habit}", deleteDayHandler(s))
-	mux.Handle("GET /api/goals/{list}", goalsHandler(s))
-	mux.Handle("PUT /api/goals/{list}", replaceGoalsHandler(s))
+	mux.Handle("GET /api/goals", goalsHandler(s, clock))
+	mux.Handle("POST /api/goals", createGoalHandler(s, clock))
+	mux.Handle("PUT /api/goals/{id}", updateGoalHandler(s, clock))
+	mux.Handle("DELETE /api/goals/{id}", deleteGoalHandler(s))
 	mux.Handle("/mcp", newMCPHandler(s, clock))
 	mux.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -257,41 +260,93 @@ func writeDay(w http.ResponseWriter, r *http.Request, s *store.Store, d store.Da
 	writeJSON(w, http.StatusOK, dayResult{Date: d.Date, Habit: habit, Status: current, Applied: applied})
 }
 
-func goalsHandler(s *store.Store) http.HandlerFunc {
+// goalList is every goal, closed ones included. Open goals whose year is
+// before Year, the year being planned, are due a result for it.
+type goalList struct {
+	Goals []store.Goal `json:"goals"`
+	Today string       `json:"today"`
+	Year  int          `json:"year"`
+}
+
+func listGoals(ctx context.Context, s *store.Store, clock Clock) (goalList, error) {
+	goals, err := s.Goals(ctx)
+	today := clock.Today()
+	return goalList{goals, today.Format(time.DateOnly), store.PlanningYear(today)}, err
+}
+
+func goalsHandler(s *store.Store, clock Clock) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		list := r.PathValue("list")
-		if list != store.ListShortTerm && list != store.ListPerennial {
-			jsonError(w, http.StatusNotFound, "list must be short_term or perennial")
-			return
-		}
-		goals, err := s.Goals(r.Context(), list)
+		goals, err := listGoals(r.Context(), s, clock)
 		if err != nil {
 			serverError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"goals": goals})
+		writeJSON(w, http.StatusOK, goals)
 	}
 }
 
-// PUT /api/goals/{list} {"goals": [...]} replaces that list.
-func replaceGoalsHandler(s *store.Store) http.HandlerFunc {
+// POST /api/goals {"horizon": "short_term", "name": "Bench 100 kg", "priority": "high",
+// "due": "2027-03-31", "progress": 0.5} adds a goal. horizon is short_term (which
+// may have a "due") or perennial.
+func createGoalHandler(s *store.Store, clock Clock) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Goals *[]store.Goal `json:"goals"`
-		}
-		if !decode(w, r, &body) {
+		var in store.GoalInput
+		if !decode(w, r, &in) {
 			return
 		}
-		if body.Goals == nil {
-			jsonError(w, http.StatusBadRequest, "goals is required (send [] to empty the list)")
-			return
-		}
-		if err := s.ReplaceGoals(r.Context(), r.PathValue("list"), *body.Goals); err != nil {
+		g, err := s.CreateGoal(r.Context(), in, clock.Today())
+		if err != nil {
 			writeStoreError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]int{"count": len(*body.Goals)})
+		writeJSON(w, http.StatusCreated, g)
 	}
+}
+
+// PUT /api/goals/{id} changes a goal. Priority and due are cleared when left
+// out; progress, results and closed stay as they are. "results" is the whole
+// list, [{"year": 2026, "outcome": "partly"}], and "closed" needs at least one.
+func updateGoalHandler(s *store.Store, clock Clock) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := goalID(w, r)
+		if !ok {
+			return
+		}
+		var in store.GoalInput
+		if !decode(w, r, &in) {
+			return
+		}
+		g, err := s.UpdateGoal(r.Context(), id, in, clock.Today())
+		if err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, g)
+	}
+}
+
+// DELETE /api/goals/{id} removes a goal with its results and progress history.
+func deleteGoalHandler(s *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := goalID(w, r)
+		if !ok {
+			return
+		}
+		if err := s.DeleteGoal(r.Context(), id); err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func goalID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeStoreError(w, store.ErrGoalNotFound)
+		return 0, false
+	}
+	return id, true
 }
 
 // ---------- helpers ----------
@@ -313,6 +368,8 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		jsonError(w, http.StatusBadRequest, verr.Error())
 	case errors.Is(err, store.ErrNotFound):
 		jsonError(w, http.StatusNotFound, "unknown habit")
+	case errors.Is(err, store.ErrGoalNotFound):
+		jsonError(w, http.StatusNotFound, "unknown goal")
 	default:
 		serverError(w, err)
 	}

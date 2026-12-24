@@ -4,6 +4,7 @@
 	import {
 		createHabit,
 		deleteHabit,
+		failureText,
 		fetchHabits,
 		reorderHabits,
 		updateHabit,
@@ -99,13 +100,7 @@
 	async function load() {
 		const res = await fetchHabits();
 		if (res.kind === 'ok') habits = res.habits;
-		else error = message(res);
-	}
-
-	function message(res: Exclude<SaveResult, { kind: 'ok' }> | { kind: 'error'; status: number }): string {
-		if (res.kind === 'expired') return 'Sign in again to save.';
-		if (res.kind === 'offline') return "Couldn't reach Loom.";
-		return 'message' in res ? res.message : `Loom answered ${res.status}.`;
+		else error = failureText(res);
 	}
 
 	/** Runs a write, then reloads the list and the week. Resolves to whether it was saved. */
@@ -115,7 +110,7 @@
 		error = null;
 		const res = await write();
 		if (res.kind !== 'ok') {
-			error = message(res);
+			error = failureText(res);
 			saving = false;
 			return false;
 		}
