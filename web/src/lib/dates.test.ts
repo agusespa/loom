@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, ago, delta, isoWeek, pct } from './dates.ts';
+import { addDays, ago, dayDiff, delta, isoWeek, isoYear, pct } from './dates.ts';
 
 describe('isoWeek', () => {
 	it('numbers weeks by their Thursday', () => {
@@ -8,6 +8,22 @@ describe('isoWeek', () => {
 		expect(isoWeek('2025-12-29')).toBe(1);
 		// 28 Dec 2026 is in week 53 of 2026.
 		expect(isoWeek('2026-12-28')).toBe(53);
+	});
+});
+
+describe('isoYear', () => {
+	it('goes by the week, not the date', () => {
+		expect(isoYear('2025-12-28')).toBe(2025);
+		expect(isoYear('2025-12-29')).toBe(2026);
+		expect(isoYear('2027-01-03')).toBe(2026);
+		expect(isoYear('2027-01-04')).toBe(2027);
+	});
+});
+
+describe('dayDiff', () => {
+	it('counts across a year and backwards', () => {
+		expect(dayDiff('2025-12-29', '2026-12-29')).toBe(365);
+		expect(dayDiff('2026-01-02', '2025-12-31')).toBe(-2);
 	});
 });
 

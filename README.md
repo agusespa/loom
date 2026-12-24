@@ -16,7 +16,7 @@ Loom has no login of its own. Put it behind an access proxy such as Cloudflare A
 
 ## Install
 
-Run `ghcr.io/agusespa/loom` (amd64 and arm64; tags `:X.Y.Z`, `:X.Y` and `:latest`). The version shows in the footer. The image runs as distroless `nonroot` (uid 65532), so the data directory must be owned by that user.
+Run `ghcr.io/agusespa/loom` (amd64 and arm64; tags `:X.Y.Z`, `:X.Y` and `:latest`). The version shows at the bottom of the Profile tab. The image runs as distroless `nonroot` (uid 65532), so the data directory must be owned by that user.
 
 ## Data model
 
@@ -29,6 +29,8 @@ The tables are `STRICT` and carry their own checks (key and date formats, ranges
 **Goals** are kept in the Goals tab (or with `GET` and `POST /api/goals`, and `PUT` and `DELETE /api/goals/{id}`). Each has a `horizon`: `short_term`, which may have a `due` date, or `perennial` for ongoing ones. Every year a goal is worked on ends with a result: `achieved`, `partly` or `missed`. From 15 December the tab is about next year's goals and offers a review of the year that is ending: you give each open goal its result and say whether it carries on into the next year or is closed. Loom never decides that by itself, so the review stays there until every goal has a result. A goal can also be closed at any other time, with a result for that year. Results are kept per year under History, and a goal that carries on keeps its progress. Progress is a number from 0 to 1. Every change to it is kept, one value a day, so the list can show how far a goal has moved in the last 30 days.
 
 **Adherence** is done / (done + missed), week by week. Days done count up to the habit's target; the rest of the target is still open while the week has days enough left to do it (today among them until it's done), and missed once it hasn't. A habit counts from the day it was added (or an earlier day logged done, which moves its start back), and in that first week its target shrinks to the share of the week left, so starting midweek isn't a failure. The header shows the week's adherence; the insight cards under it the last 8 weeks. Tap them for each habit's streak: days in a row for daily habits, and weeks in a row that met the target for the rest.
+
+**History**, in the Profile tab, is a year at a time: adherence week by week, and the days each habit was done (`GET /api/history?year=2026`; without `year`, the current one). Years are made of whole weeks, like week numbers: a week belongs to the year its Thursday is in. Archived habits show their days but don't count toward adherence. The Profile tab also sets the app to light, dark or the system's appearance, which is kept on each device.
 
 ## Configuration
 

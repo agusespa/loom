@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { version } from '$app/env';
 	import { replaceState } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { fetchWeek, putDay, type Status, type Week } from '#lib/api.ts';
@@ -25,18 +24,6 @@
 	let topH = $state(0);
 	let restH = $state(0);
 	const bandH = $derived(topH + restH ? `${topH + restH}px` : null);
-
-	// SvelteKit's build version is the build's timestamp; it tells two builds of one release apart.
-	const builtMs = Number(version);
-	const builtAt = Number.isFinite(builtMs)
-		? new Date(builtMs).toLocaleString(undefined, {
-				day: 'numeric',
-				month: 'short',
-				year: 'numeric',
-				hour: 'numeric',
-				minute: '2-digit'
-			})
-		: null;
 
 	const isCurrent = $derived(!!week && (current === null || week.start === latestStart));
 	const showAdd = $derived(isCurrent && week?.habits.length === 0);
@@ -248,11 +235,9 @@
 		</SwipeNav>
 	{/if}
 
-	<!-- Always shown, so you can tell which build is installed even when loading fails. -->
-	<footer class="muted small">
-		{#if week}<p>{week.updated_at ? `Updated ${ago(week.updated_at)}` : 'Nothing logged yet'}</p>{/if}
-		<p class="version" data-testid="app-version">
-			Version {__APP_VERSION__}{#if builtAt}<br />Built {builtAt}{/if}
-		</p>
-	</footer>
+	{#if week}
+		<footer class="muted small">
+			<p>{week.updated_at ? `Updated ${ago(week.updated_at)}` : 'Nothing logged yet'}</p>
+		</footer>
+	{/if}
 </main>

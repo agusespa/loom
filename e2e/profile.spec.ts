@@ -1,0 +1,73 @@
+import { test, expect } from '@playwright/test';
+import { ensureHabits } from './habits';
+
+test('shows the year of each habit and the version', async ({ page, request }) => {
+	await ensureHabits(request);
+	const { today } = await (await request.get('/api/week')).json();
+	expect((await request.put(`/api/days/${today}/workout`, { data: { status: 'done' } })).ok()).toBe(true);
+	const { year } = await (await request.get('/api/history')).json();
+
+	await page.goto('/');
+	await expect(page.getByTestId('app-version')).toHaveCount(0);
+	await page.getByRole('link', { name: 'Profile' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Profile');
+
+	await expect(page.getByTestId('history-year')).toHaveText(String(year));
+	await expect(page.getByRole('img', { name: `Adherence by week in ${year}` })).toBeVisible();
+	await expect(page.getByRole('img', { name: new RegExp(`^Workout in ${year}: done on [1-9]`) })).toBeVisible();
+	// The habits started this year, so there's nowhere to go.
+	await expect(page.getByLabel('Previous year')).toBeDisabled();
+	await expect(page.getByLabel('Next year')).toBeDisabled();
+
+	// The running release and its build time, as in Gympass and Dayspec.
+	await expect(page.getByTestId('app-version')).toContainText(/Version dev\s*Built .*\d{4}/);
+});
+
+test('goes back to earlier years', async ({ page }) => {
+	const history = (year: number) => ({
+		year,
+		start: year === 2026 ? '2025-12-29' : '2024-12-30',
+		weeks: year === 2026 ? 53 : 52,
+		since: '2025-03-03',
+		adherence: 0.5,
+		trend: [null, 1, 0],
+		today: '2026-11-18',
+		habits: [
+			{ key: 'run', name: 'Run', archived: false, since: '2025-03-03', adherence: 0.5, days: [`${year}-03-04`] },
+			{ key: 'chess', name: 'Chess', archived: true, since: '2025-03-03', adherence: null, days: [`${year}-03-05`] }
+		]
+	});
+	await page.route('**/api/history*', (route) => {
+		const year = new URL(route.request().url()).searchParams.get('year');
+		return route.fulfill({ json: history(Number(year ?? 2026)) });
+	});
+	await page.goto('/profile');
+	await expect(page.getByText('Since 3 March 2025')).toBeVisible();
+	await expect(page.getByText('1 day · Archived')).toBeVisible();
+	await page.getByRole('button', { name: 'Previous year' }).click();
+	await expect(page.getByTestId('history-year')).toHaveText('2025');
+	await expect(page.getByLabel('Previous year')).toBeDisabled();
+	await page.getByRole('button', { name: 'Next year' }).click();
+	await expect(page.getByTestId('history-year')).toHaveText('2026');
+	await expect(page.getByLabel('Next year')).toBeDisabled();
+});
+
+test('keeps the chosen appearance on this device', async ({ page }) => {
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.goto('/profile');
+	const html = page.locator('html');
+	await expect(html).toHaveAttribute('data-theme', 'light');
+	await expect(page.getByRole('radio', { name: 'System' })).toBeChecked();
+
+	await page.getByRole('radio', { name: 'Dark' }).click();
+	await expect(html).toHaveAttribute('data-theme', 'dark');
+	await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(18, 18, 20)');
+	await page.reload();
+	await expect(html).toHaveAttribute('data-theme', 'dark');
+	await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
+
+	await page.getByRole('radio', { name: 'System' }).click();
+	await expect(html).toHaveAttribute('data-theme', 'light');
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await expect(html).toHaveAttribute('data-theme', 'dark');
+});

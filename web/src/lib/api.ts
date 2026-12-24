@@ -141,6 +141,34 @@ export interface Week {
 	updated_at: number | null;
 }
 
+/** One habit's year; see internal/store/history.go. */
+export interface HabitHistory {
+	key: string;
+	name: string;
+	archived: boolean;
+	since: string;
+	/** null for an archived habit. */
+	adherence: number | null;
+	/** Days done, oldest first. */
+	days: string[];
+}
+
+/** A year of whole weeks: a week belongs to the year its Thursday is in. */
+export interface History {
+	year: number;
+	/** The Monday of its first week. */
+	start: string;
+	/** 52 or 53. */
+	weeks: number;
+	/** The first day any habit counts from, in any year. */
+	since: string | null;
+	adherence: number | null;
+	/** Adherence week by week, up to the current one; null = nothing to count. */
+	trend: (number | null)[];
+	habits: HabitHistory[];
+	today: string;
+}
+
 /** Why a request didn't go through: no connection, or the Cloudflare Access session expired. */
 type Failure = { kind: 'offline' } | { kind: 'expired' };
 
@@ -169,6 +197,16 @@ export async function fetchWeek(start: string | null): Promise<WeekResult> {
 	if (!(res instanceof Response)) return res;
 	if (!res.ok) return { kind: 'error', status: res.status };
 	return { kind: 'ok', week: await res.json() };
+}
+
+export type HistoryResult = { kind: 'ok'; history: History } | Failure | { kind: 'error'; status: number };
+
+/** Load a year of habit days (null for the current one). */
+export async function fetchHistory(year: number | null): Promise<HistoryResult> {
+	const res = await request('/api/history' + (year ? `?year=${year}` : ''));
+	if (!(res instanceof Response)) return res;
+	if (!res.ok) return { kind: 'error', status: res.status };
+	return { kind: 'ok', history: await res.json() };
 }
 
 export type SaveResult = { kind: 'ok' } | Failure | { kind: 'error'; message: string };

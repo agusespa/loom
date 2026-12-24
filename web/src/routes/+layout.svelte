@@ -15,6 +15,11 @@
 			href: '/goals',
 			label: 'Goals',
 			icon: 'M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0M16.5 12a4.5 4.5 0 1 1-9 0a4.5 4.5 0 0 1 9 0M12 12h.01'
+		},
+		{
+			href: '/profile',
+			label: 'Profile',
+			icon: 'M16 8a4 4 0 1 1-8 0a4 4 0 0 1 8 0M4.5 20.5a7.5 7.5 0 0 1 15 0'
 		}
 	];
 
@@ -25,7 +30,7 @@
 
 {@render children()}
 
-<nav class="tabs" aria-label="Sections" style:--tab={Math.max(tab, 0)}>
+<nav class="tabs" aria-label="Sections" style:--tab={Math.max(tab, 0)} style:--tabs={TABS.length}>
 	{#if tab >= 0}<span class="indicator" aria-hidden="true"></span>{/if}
 	{#each TABS as t, i (t.href)}
 		<a href={t.href} aria-current={i === tab ? 'page' : undefined}>
@@ -118,7 +123,7 @@
 		top: var(--inset);
 		bottom: var(--inset);
 		left: var(--inset);
-		width: calc(50% - var(--inset));
+		width: calc((100% - 2 * var(--inset)) / var(--tabs));
 		border-radius: 999px;
 		background: var(--tab-pill);
 		transform: translateX(calc(var(--tab) * 100%));

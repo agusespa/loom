@@ -5,6 +5,24 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="text-scale" content="scale" />
 		<meta name="theme-color" content="#6d5dfc" />
+		<script>
+			// Runs before the first paint so the page never flashes the other theme. Keep the key and
+			// event name in step with lib/theme.ts, which saves the Appearance setting.
+			(() => {
+				const systemDark = matchMedia('(prefers-color-scheme: dark)');
+				const apply = () => {
+					let pick = null;
+					try {
+						pick = localStorage.getItem('loom:theme');
+					} catch {}
+					document.documentElement.dataset.theme =
+						pick === 'light' || pick === 'dark' ? pick : systemDark.matches ? 'dark' : 'light';
+				};
+				apply();
+				systemDark.addEventListener('change', apply);
+				addEventListener('themechange', apply);
+			})();
+		</script>
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

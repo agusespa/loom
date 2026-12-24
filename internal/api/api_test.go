@@ -91,6 +91,24 @@ func TestWriteThenReadWeek(t *testing.T) {
 	}
 }
 
+func TestHistory(t *testing.T) {
+	h := newServer(t, "2026-11-18 12:00")
+	do(t, h, "PUT", "/api/days/2026-11-16/workout", `{"status":"done"}`)
+	rec := do(t, h, "GET", "/api/history", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"year":2026`) ||
+		!strings.Contains(rec.Body.String(), `"days":["2026-11-16"]`) || !strings.Contains(rec.Body.String(), `"today":"2026-11-18"`) {
+		t.Fatalf("this year: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(t, h, "GET", "/api/history?year=2025", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"habits":[]`) {
+		t.Fatalf("2025: %d %s", rec.Code, rec.Body)
+	}
+	for _, year := range []string{"2027", "26", "x"} {
+		if rec := do(t, h, "GET", "/api/history?year="+year, ""); rec.Code != 400 {
+			t.Fatalf("year %s: %d", year, rec.Code)
+		}
+	}
+}
+
 func TestHabitCRUD(t *testing.T) {
 	h := newServer(t, "2026-11-18 12:00")
 	rec := do(t, h, "POST", "/api/habits", `{"name":"Guitar","target":3,"usual_days":["fri"]}`)

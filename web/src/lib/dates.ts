@@ -23,6 +23,16 @@ export function isoWeek(s: string): number {
 	return 1 + Math.floor((thu.getTime() - jan1) / 864e5 / 7);
 }
 
+/** The year that week number belongs to, which can differ from the date's own around New Year. */
+export function isoYear(s: string): number {
+	return parseDate(addDays(s, 3 - ((parseDate(s).getUTCDay() + 6) % 7))).getUTCFullYear();
+}
+
+/** Days from a to b. */
+export function dayDiff(a: string, b: string): number {
+	return Math.round((parseDate(b).getTime() - parseDate(a).getTime()) / 864e5);
+}
+
 export function pct(x: number | null | undefined): string {
 	return x === null || x === undefined ? '–' : Math.round(x * 100) + '%';
 }

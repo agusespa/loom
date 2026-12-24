@@ -47,6 +47,7 @@ func (c Clock) Today() time.Time {
 func New(s *store.Store, static fs.FS, clock Clock) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/week", weekHandler(s, clock))
+	mux.Handle("GET /api/history", historyHandler(s, clock))
 	mux.Handle("GET /api/habits", habitsHandler(s, clock))
 	mux.Handle("POST /api/habits", createHabitHandler(s, clock))
 	mux.Handle("PUT /api/habits/{key}", updateHabitHandler(s, clock))
@@ -115,6 +116,32 @@ func weekHandler(s *store.Store, clock Clock) http.HandlerFunc {
 // mondayOf returns the Monday starting day's week.
 func mondayOf(day time.Time) time.Time {
 	return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
+}
+
+// GET /api/history?year=YYYY. Without year: the current one.
+func historyHandler(s *store.Store, clock Clock) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		today := clock.Today()
+		current := store.YearOf(today)
+		year := current
+		if q := r.URL.Query().Get("year"); q != "" {
+			t, err := time.Parse("2006", q)
+			if err != nil || t.Year() > current {
+				jsonError(w, http.StatusBadRequest, "year must be this year or an earlier one, as YYYY")
+				return
+			}
+			year = t.Year()
+		}
+		history, err := s.History(r.Context(), year, today)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, struct {
+			*store.History
+			Today string `json:"today"`
+		}{history, today.Format(time.DateOnly)})
+	}
 }
 
 func habitsHandler(s *store.Store, clock Clock) http.HandlerFunc {

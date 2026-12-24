@@ -69,7 +69,7 @@
 	<div class="band band-top">
 		<header class="top">
 			<div class="top-mid">
-				<div class="week-nav muted small"><span class="goals-status">{status}&nbsp;</span></div>
+				<div class="week-nav muted small"><span class="band-status">{status}&nbsp;</span></div>
 				<h1>Goals{data ? ` ${data.year}` : ''}</h1>
 			</div>
 		</header>

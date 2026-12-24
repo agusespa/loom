@@ -78,9 +78,6 @@ test('shows the week and its details', async ({ page, request }) => {
 	// Disabled nav buttons are hidden.
 	await expect(page.locator('#next')).toBeHidden();
 
-	// The running release and its build time, as in Gympass and Dayspec.
-	await expect(page.getByTestId('app-version')).toContainText(/Version dev\s*Built .*\d{4}/);
-
 	// An error nothing handled shows as a toast instead of failing silently.
 	await page.evaluate(() => setTimeout(() => Promise.reject(new Error('boom'))));
 	await expect(page.getByRole('status').filter({ hasText: 'Something went wrong: boom' })).toBeVisible();
