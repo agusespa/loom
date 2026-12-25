@@ -1,14 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { ensureHabits } from './habits';
 
-test('shows the year of each habit and the version', async ({ page, request }) => {
+test('shows the year of each habit', async ({ page, request }) => {
 	await ensureHabits(request);
 	const { today } = await (await request.get('/api/week')).json();
 	expect((await request.put(`/api/days/${today}/workout`, { data: { status: 'done' } })).ok()).toBe(true);
 	const { year } = await (await request.get('/api/history')).json();
 
 	await page.goto('/');
-	await expect(page.getByTestId('app-version')).toHaveCount(0);
 	await page.getByRole('link', { name: 'Profile' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Profile');
 
@@ -18,9 +17,6 @@ test('shows the year of each habit and the version', async ({ page, request }) =
 	// The habits started this year, so there's nowhere to go.
 	await expect(page.getByLabel('Previous year')).toBeDisabled();
 	await expect(page.getByLabel('Next year')).toBeDisabled();
-
-	// The running release and its build time, as in Gympass and Dayspec.
-	await expect(page.getByTestId('app-version')).toContainText(/Version dev\s*Built .*\d{4}/);
 });
 
 test('goes back to earlier years', async ({ page }) => {
@@ -42,7 +38,6 @@ test('goes back to earlier years', async ({ page }) => {
 		return route.fulfill({ json: history(Number(year ?? 2026)) });
 	});
 	await page.goto('/profile');
-	await expect(page.getByText('Since 3 March 2025')).toBeVisible();
 	await expect(page.getByText('1 day · Archived')).toBeVisible();
 	await page.getByRole('button', { name: 'Previous year' }).click();
 	await expect(page.getByTestId('history-year')).toHaveText('2025');
@@ -52,9 +47,30 @@ test('goes back to earlier years', async ({ page }) => {
 	await expect(page.getByLabel('Next year')).toBeDisabled();
 });
 
+test('opens settings from the profile and goes back', async ({ page }) => {
+	await page.goto('/profile');
+	await expect(page.getByTestId('app-version')).toHaveCount(0);
+	await expect(page.getByRole('radiogroup', { name: 'Appearance' })).toHaveCount(0);
+	await page.getByRole('link', { name: 'Settings' }).click();
+	await expect(page).toHaveURL('/profile/settings');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+	await expect(page.getByRole('navigation', { name: 'Sections' })).toHaveCount(0);
+	// The running release and its build time, as in Gympass and Dayspec.
+	await expect(page.getByTestId('app-version')).toContainText(/Version dev\s*Built .*\d{4}/);
+
+	await page.getByRole('button', { name: 'Back to Profile' }).click();
+	await expect(page).toHaveURL('/profile');
+	await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
+
+	// Opened directly, there's no screen behind it.
+	await page.goto('/profile/settings');
+	await page.getByRole('button', { name: 'Back to Profile' }).click();
+	await expect(page).toHaveURL('/profile');
+});
+
 test('keeps the chosen appearance on this device', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'light' });
-	await page.goto('/profile');
+	await page.goto('/profile/settings');
 	const html = page.locator('html');
 	await expect(html).toHaveAttribute('data-theme', 'light');
 	await expect(page.getByRole('radio', { name: 'System' })).toBeChecked();

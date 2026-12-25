@@ -5,7 +5,7 @@ import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => ({
 	define: {
-		// The release shown on the Profile tab: the image build passes the release tag as APP_VERSION.
+		// The release shown in Settings: the image build passes the release tag as APP_VERSION.
 		__APP_VERSION__: JSON.stringify(loadEnv(mode, '.', 'APP_').APP_VERSION?.replace(/^v/, '') || 'dev')
 	},
 	plugins: [

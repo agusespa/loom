@@ -36,15 +36,18 @@
 
 {@render children()}
 
-<nav class="tabs" aria-label="Sections" style:--tab={Math.max(tab, 0)} style:--tabs={TABS.length}>
-	{#if tab >= 0}<span class="indicator" aria-hidden="true"></span>{/if}
-	{#each TABS as t, i (t.href)}
-		<a href={t.href} aria-current={i === tab ? 'page' : undefined}>
-			<svg viewBox="2 2 20 20" aria-hidden="true"><path d={t.icon} /></svg>
-			<span>{t.label}</span>
-		</a>
-	{/each}
-</nav>
+<!-- Screens opened from a tab, like Settings, have a back button instead, as in Gympass. -->
+{#if tab >= 0}
+	<nav class="tabs" aria-label="Sections" style:--tab={tab} style:--tabs={TABS.length}>
+		<span class="indicator" aria-hidden="true"></span>
+		{#each TABS as t, i (t.href)}
+			<a href={t.href} aria-current={i === tab ? 'page' : undefined}>
+				<svg viewBox="2 2 20 20" aria-hidden="true"><path d={t.icon} /></svg>
+				<span>{t.label}</span>
+			</a>
+		{/each}
+	</nav>
+{/if}
 
 <!-- One short message at a time, as in Gympass: uncaught errors land here instead of failing silently. -->
 {#if toast.current}

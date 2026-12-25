@@ -1,11 +1,9 @@
 <script lang="ts">
-	import { version } from '$app/env';
 	import { onMount } from 'svelte';
 	import { fetchHistory, type History } from '#lib/api.ts';
-	import { fmt, isoYear } from '#lib/dates.ts';
+	import { isoYear } from '#lib/dates.ts';
 	import HabitHistory from '#lib/HabitHistory.svelte';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
-	import { getTheme, setTheme, type Theme } from '#lib/theme.ts';
 
 	let history = $state.raw<History | null>(null);
 	let year = $state<number | null>(null); // the year asked for, null = this year
@@ -52,29 +50,6 @@
 		load();
 	}
 
-	let theme = $state(getTheme());
-	const THEMES: [Theme, string][] = [
-		['system', 'System'],
-		['light', 'Light'],
-		['dark', 'Dark']
-	];
-	function pickTheme(value: Theme) {
-		theme = value;
-		setTheme(value);
-	}
-
-	// SvelteKit's build version is the build's timestamp; it tells two builds of one release apart.
-	const builtMs = Number(version);
-	const builtAt = Number.isFinite(builtMs)
-		? new Date(builtMs).toLocaleString(undefined, {
-				day: 'numeric',
-				month: 'short',
-				year: 'numeric',
-				hour: 'numeric',
-				minute: '2-digit'
-			})
-		: null;
-
 	onMount(() => {
 		restore();
 		load();
@@ -90,17 +65,16 @@
 	<div class="band band-top">
 		<header class="top">
 			<div class="top-mid">
-				<div class="week-nav muted small">
-					<span class="band-status">
-						{#if history?.since}Since {fmt(history.since, {
-								day: 'numeric',
-								month: 'long',
-								year: 'numeric'
-							})}{:else}&nbsp;{/if}
-					</span>
-				</div>
 				<h1>Profile</h1>
 			</div>
+			<a class="settings" href="/profile/settings" aria-label="Settings">
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="12" cy="12" r="3" />
+					<path
+						d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+					/>
+				</svg>
+			</a>
 		</header>
 	</div>
 
@@ -147,27 +121,16 @@
 			{/if}
 		</section>
 	{/if}
-
-	<section aria-label="Appearance">
-		<div class="sec"><span>Appearance</span></div>
-		<div class="segmented" role="radiogroup" aria-label="Appearance">
-			{#each THEMES as [value, label] (value)}
-				<button type="button" role="radio" aria-checked={theme === value} onclick={() => pickTheme(value)}
-					>{label}</button
-				>
-			{/each}
-		</div>
-	</section>
-
-	<!-- Always shown, so you can tell which build is installed even when loading fails. -->
-	<footer class="muted small">
-		<p class="version" data-testid="app-version">
-			Version {__APP_VERSION__}{#if builtAt}<br />Built {builtAt}{/if}
-		</p>
-	</footer>
 </main>
 
 <style>
+	/* As tall as the other tabs' headers, which have a line above the title. */
+	.top {
+		min-height: 56px;
+	}
+	h1 {
+		margin: 0;
+	}
 	.year-nav {
 		display: flex;
 		align-items: center;
@@ -186,29 +149,22 @@
 	.year-nav .nav:last-child {
 		margin-right: -12px;
 	}
-	.segmented {
-		display: flex;
-		gap: 2px;
-		padding: 2px;
-		background: var(--surface);
-		border: 0.5px solid var(--border);
-		border-radius: var(--radius);
+	.settings {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		margin-right: -10px; /* lines the drawing up with the page column */
+		color: #fff;
 	}
-	.segmented button {
-		flex: 1;
-		min-height: 40px;
-		padding: 0;
-		border: 0;
-		border-radius: calc(var(--radius) - 2px);
-		background: none;
-		color: var(--text);
-		font: inherit;
-		font-weight: 500;
-		cursor: pointer;
-	}
-	.segmented button[aria-checked='true'] {
-		background: var(--accent);
-		color: var(--accent-fg);
-		font-weight: 600;
+	.settings svg {
+		width: 24px;
+		height: 24px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 </style>
