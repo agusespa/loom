@@ -62,6 +62,9 @@ func New(s *store.Store, static fs.FS, clock Clock) http.Handler {
 	mux.Handle("DELETE /api/goals/{id}", deleteGoalHandler(s))
 	mux.Handle("GET /api/spheres", spheresHandler(s, clock))
 	mux.Handle("PUT /api/spheres/{key}", putCheckInHandler(s, clock))
+	mux.Handle("POST /api/spheres/{key}/visions", createVisionHandler(s))
+	mux.Handle("PUT /api/visions/{id}", updateVisionHandler(s))
+	mux.Handle("DELETE /api/visions/{id}", deleteVisionHandler(s))
 	mux.Handle("POST /api/spheres/{key}/activities", createActivityHandler(s))
 	mux.Handle("PUT /api/activities/{id}", updateActivityHandler(s))
 	mux.Handle("DELETE /api/activities/{id}", deleteActivityHandler(s))
@@ -381,8 +384,8 @@ func goalID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
-// GET /api/spheres lists every sphere of life with its monthly check-ins and
-// its activities.
+// GET /api/spheres lists every sphere of life with its visions, its monthly
+// check-ins and its activities.
 func spheresHandler(s *store.Store, clock Clock) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		today := clock.Today()
@@ -412,6 +415,74 @@ func putCheckInHandler(s *store.Store, clock Clock) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, c)
 	}
+}
+
+// POST /api/spheres/{key}/visions {"text": "I'm full of energy"} adds a
+// statement of the life you want in a sphere. With the id of a deleted one it
+// goes back where it was.
+func createVisionHandler(s *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			visionInput
+			ID int64 `json:"id"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		id, err := s.CreateVision(r.Context(), r.PathValue("key"), in.Text, in.ID)
+		if err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]int64{"id": id})
+	}
+}
+
+// PUT /api/visions/{id} {"text": "..."} rewrites a vision.
+func updateVisionHandler(s *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := visionID(w, r)
+		if !ok {
+			return
+		}
+		var in visionInput
+		if !decode(w, r, &in) {
+			return
+		}
+		if err := s.UpdateVision(r.Context(), id, in.Text); err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// DELETE /api/visions/{id} removes a vision.
+func deleteVisionHandler(s *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := visionID(w, r)
+		if !ok {
+			return
+		}
+		if err := s.DeleteVision(r.Context(), id); err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+type visionInput struct {
+	Text string `json:"text"`
+}
+
+func visionID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeStoreError(w, store.ErrVisionNotFound)
+		return 0, false
+	}
+	return id, true
 }
 
 // POST /api/spheres/{key}/activities {"name": "Dance", "habit": "dance"} adds
@@ -498,6 +569,8 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		jsonError(w, http.StatusNotFound, "unknown goal")
 	case errors.Is(err, store.ErrSphereNotFound):
 		jsonError(w, http.StatusNotFound, "unknown sphere")
+	case errors.Is(err, store.ErrVisionNotFound):
+		jsonError(w, http.StatusNotFound, "unknown vision")
 	case errors.Is(err, store.ErrActivityNotFound):
 		jsonError(w, http.StatusNotFound, "unknown activity")
 	default:

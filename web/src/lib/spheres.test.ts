@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckIn, Focus, Sphere } from './api.ts';
-import { advice, due, lastCheckIn, ofEarlier, ofMonth, petal, WHEEL } from './spheres.ts';
+import { advice, due, lastCheckIn, level, ofEarlier, ofMonth, petal, WHEEL } from './spheres.ts';
 
 const checkIn = (date: string, score = 5, focus: Focus = 'right', improve = ''): CheckIn => ({
 	date,
@@ -12,6 +12,7 @@ const sphere = (name: string, ...check_ins: CheckIn[]): Sphere => ({
 	key: name.toLowerCase(),
 	name,
 	about: '',
+	visions: [],
 	check_ins,
 	activities: []
 });
@@ -24,6 +25,10 @@ it('finds the check-in of the month and the one before', () => {
 	expect(ofEarlier(list, '2026-12-31')?.score).toBe(4);
 	expect(ofEarlier(list, '2027-01-01')?.score).toBe(6);
 	expect(ofEarlier(list, '2026-11-30')).toBeUndefined();
+});
+
+it('grades a score by what it means', () => {
+	expect([1, 4, 5, 6, 7, 10].map(level)).toEqual(['low', 'low', 'middle', 'middle', 'high', 'high']);
 });
 
 describe('due', () => {

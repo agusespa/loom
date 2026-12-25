@@ -86,6 +86,10 @@ export const SCALE = [
 	'Perfect, for a moment'
 ];
 
+/** How good a score is, for its color. The steps follow SCALE: up to 4 hurts, 5 and 6 are weak, 7 is solid. */
+export const level = (score: number): 'low' | 'middle' | 'high' =>
+	score <= 4 ? 'low' : score <= 6 ? 'middle' : 'high';
+
 export const latest = (s: Sphere): CheckIn | undefined => s.check_ins.at(-1);
 
 const month = (date: string) => date.slice(0, 7);

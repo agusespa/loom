@@ -26,6 +26,7 @@ type Sphere struct {
 	Key        string     `json:"key"`
 	Name       string     `json:"name"`
 	About      string     `json:"about"`      // what it covers
+	Visions    []Vision   `json:"visions"`    // the life you want there, in the order added
 	CheckIns   []CheckIn  `json:"check_ins"`  // oldest first, one a month at most
 	Activities []Activity `json:"activities"` // what you do for it, in the order added
 }
@@ -65,10 +66,14 @@ func knownSphere(key string) bool {
 	return slices.ContainsFunc(spheres, func(sp Sphere) bool { return sp.Key == key })
 }
 
-// Spheres returns every sphere with its check-ins and activities. today is
-// the current tracker day, which habit days are counted up to.
+// Spheres returns every sphere with its visions, check-ins and activities.
+// today is the current tracker day, which habit days are counted up to.
 func (s *Store) Spheres(ctx context.Context, today time.Time) ([]Sphere, error) {
 	activities, err := s.activities(ctx, today)
+	if err != nil {
+		return nil, err
+	}
+	visions, err := s.visions(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -76,6 +81,7 @@ func (s *Store) Spheres(ctx context.Context, today time.Time) ([]Sphere, error) 
 	index := map[string]int{}
 	for i := range list {
 		list[i].CheckIns = []CheckIn{}
+		list[i].Visions = append([]Vision{}, visions[list[i].Key]...)
 		list[i].Activities = append([]Activity{}, activities[list[i].Key]...)
 		index[list[i].Key] = i
 	}

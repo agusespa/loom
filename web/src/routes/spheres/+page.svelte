@@ -4,13 +4,21 @@
 	import { fmt } from '#lib/dates.ts';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
 	import SphereCheckIn from '#lib/SphereCheckIn.svelte';
+	import SphereSheet from '#lib/SphereSheet.svelte';
 	import SphereWheel from '#lib/SphereWheel.svelte';
-	import { advice, due, FOCUS, lastCheckIn, latest, look } from '#lib/spheres.ts';
+	import { advice, due, FOCUS, lastCheckIn, latest, level, look } from '#lib/spheres.ts';
 
 	let data = $state.raw<Spheres | null>(null);
 	let banner = $state<'offline' | 'expired' | { status: number } | null>(null);
 	let target = $state.raw<string[] | null>(null); // the keys of the spheres being rated
+	let shown = $state<string | null>(null); // the key of the sphere being looked at
 	let loads = 0; // only the newest load is applied
+
+	// Tabler icons, like the ones in spheres.ts.
+	const DOWN = 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M8 12l4 4l4-4M12 8v8';
+	const UP = 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M8 12l4-4l4 4M12 8v8';
+	const BULB =
+		'M3 12h1m8-9v1m8 8h1m-15.4-6.4l.7.7m12.1-.7l-.7.7M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0-1 3a2 2 0 0 1-4 0a3.5 3.5 0 0 0-1-3M9.7 17h4.6';
 
 	const left = $derived(data ? due(data) : []);
 	const tip = $derived(data && advice(data.spheres));
@@ -54,6 +62,13 @@
 
 <PullToRefresh onrefresh={load} />
 {#if data}
+	<SphereSheet
+		bind:target={shown}
+		spheres={data.spheres}
+		today={data.today}
+		oncheckin={(key) => (target = [key])}
+		onchange={load}
+	/>
 	<SphereCheckIn bind:target spheres={data.spheres} today={data.today} onchange={load} />
 {/if}
 
@@ -98,7 +113,7 @@
 		{/if}
 
 		<div class="flower">
-			<SphereWheel spheres={data.spheres} onpick={(s) => (target = [s.key])} />
+			<SphereWheel spheres={data.spheres} onpick={(s) => (shown = s.key)} />
 		</div>
 
 		{#if tip}
@@ -108,24 +123,30 @@
 			</section>
 		{/if}
 
-		<div class="grid">
+		<div class="spheres">
 			{#each data.spheres as s (s.key)}
 				{@const c = latest(s)}
 				{@const { color, icon } = look(s.key)}
-				<button type="button" class="goal sphere" aria-haspopup="dialog" onclick={() => (target = [s.key])}>
+				<button type="button" class="sphere" aria-haspopup="dialog" onclick={() => (shown = s.key)}>
 					<svg viewBox="0 0 24 24" aria-hidden="true" style:color><path d={icon} /></svg>
 					<span class="text">
-						<span class="goal-top">
-							<span class="goal-name">{s.name}</span>
-							<span class="goal-meta">
-								{#if c && c.focus !== 'right'}
-									{FOCUS.find(([f]) => f === c.focus)?.[1]} focus&nbsp;·&nbsp;
-								{/if}
-								<b>{c?.score ?? '–'}</b>
+						<span class="name">{s.name}</span>
+						{#if c && c.focus !== 'right'}
+							<span class="note">
+								<svg viewBox="0 0 24 24" aria-hidden="true"
+									><path d={c.focus === 'too_little' ? DOWN : UP} /></svg
+								>
+								<span>{FOCUS.find(([f]) => f === c.focus)?.[1]} focus</span>
 							</span>
-						</span>
-						{#if c?.improve}<span class="goal-note">{c.improve}</span>{/if}
+						{/if}
+						{#if c?.improve}
+							<span class="note">
+								<svg viewBox="0 0 24 24" aria-hidden="true"><path d={BULB} /></svg>
+								<span><span class="hidden">To improve it:</span> {c.improve}</span>
+							</span>
+						{/if}
 					</span>
+					<b class="score {c ? level(c.score) : ''}">{c?.score ?? '–'}</b>
 				</button>
 			{/each}
 		</div>
@@ -154,10 +175,26 @@
 		overflow-wrap: anywhere;
 	}
 
+	.spheres {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
 	.sphere {
 		display: flex;
 		align-items: center;
 		gap: 12px;
+		width: 100%;
+		min-height: 64px;
+		padding: 11px 12px 11px 14px;
+		border: 0.5px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
 	}
 
 	.sphere svg {
@@ -176,13 +213,65 @@
 		min-width: 0;
 	}
 
-	.text .goal-note {
+	.name {
+		display: block;
+		font-weight: 500;
+	}
+
+	.note {
+		display: flex;
+		gap: 6px;
+		margin-top: 3px;
+		font-size: 13px;
+		line-height: 18px;
+		color: var(--muted);
+	}
+
+	.note > span {
+		min-width: 0;
 		overflow-wrap: anywhere;
 	}
 
-	.goal-meta b {
-		font-size: 15px;
-		font-weight: 600;
-		color: var(--text);
+	.note svg {
+		width: 16px;
+		height: 16px;
+		margin-top: 1px; /* centers it on the first line */
+	}
+
+	/* The bulb says it to the eye; this says it to a screen reader. */
+	.hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.score {
+		--level: var(--muted);
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 42px;
+		height: 42px;
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--level) 16%, transparent);
+		color: color-mix(in srgb, var(--level) 65%, var(--text)); /* toward the text color, to stay readable */
+		font-size: 20px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.score.low {
+		--level: var(--missed);
+	}
+
+	.score.middle {
+		--level: var(--planned);
+	}
+
+	.score.high {
+		--level: var(--done);
 	}
 </style>

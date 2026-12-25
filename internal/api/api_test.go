@@ -180,6 +180,12 @@ func TestSphereCheckIn(t *testing.T) {
 		{"POST", "/api/spheres/health/activities", `{"name":"Swim"}`, 201},
 		{"PUT", "/api/activities/2", `{"name":"Train","habit":"workout"}`, 204},
 		{"DELETE", "/api/activities/3", "", 204},
+		{"POST", "/api/spheres/health/visions", `{"text":"Fit"}`, 201},
+		{"POST", "/api/spheres/health/visions", `{"text":"Slim"}`, 201},
+		{"PUT", "/api/visions/1", `{"text":"Full of energy"}`, 204},
+		{"DELETE", "/api/visions/2", "", 204},
+		{"POST", "/api/spheres/health/visions", `{"id":2,"text":"Slim"}`, 201},
+		{"DELETE", "/api/visions/2", "", 204},
 		{"PUT", "/api/spheres/health", `{"score":7,"focus":"too_little","improve":"Sleep earlier","activities":[{"id":1,"amount":"little"}]}`, 200},
 	} {
 		if rec := do(t, h, step.method, step.url, step.body); rec.Code != step.want {
@@ -188,10 +194,10 @@ func TestSphereCheckIn(t *testing.T) {
 	}
 	rec := do(t, h, "GET", "/api/spheres", "")
 	for _, want := range []string{
-		`{"key":"health","name":"Health","about":"Body, sleep, food and exercise","check_ins":[{"date":"2026-11-30","score":7,"focus":"too_little","improve":"Sleep earlier"}],` +
+		`{"key":"health","name":"Health","about":"Body, sleep, food and exercise","visions":[{"id":1,"text":"Full of energy"}],"check_ins":[{"date":"2026-11-30","score":7,"focus":"too_little","improve":"Sleep earlier"}],` +
 			`"activities":[{"id":1,"name":"Stretch","habit":null,"days":null,"answers":[{"date":"2026-11-30","amount":"little"}]},` +
 			`{"id":2,"name":"Train","habit":"workout","days":1,"answers":[]}]}`,
-		`"check_ins":[],"activities":[]`,
+		`"visions":[],"check_ins":[],"activities":[]`,
 		`"today":"2026-11-30"`,
 	} {
 		if !strings.Contains(rec.Body.String(), want) {
@@ -306,6 +312,10 @@ func TestErrors(t *testing.T) {
 		{"PUT", "/api/spheres/home", `{"score":5,"focus":"right"}`, 404},
 		{"PUT", "/api/spheres/health", `{"focus":"right"}`, 400},
 		{"PUT", "/api/spheres/health", `{"score":5,"focus":"right","activities":[{"id":9,"amount":"none"}]}`, 404},
+		{"POST", "/api/spheres/home/visions", `{"text":"Tidy"}`, 404},
+		{"POST", "/api/spheres/health/visions", `{}`, 400},
+		{"PUT", "/api/visions/9", `{"text":"Fit"}`, 404},
+		{"DELETE", "/api/visions/fit", "", 404},
 		{"POST", "/api/spheres/home/activities", `{"name":"Clean"}`, 404},
 		{"POST", "/api/spheres/health/activities", `{"name":"Yoga","habit":"yoga"}`, 404},
 		{"PUT", "/api/activities/9", `{"name":"Run"}`, 404},

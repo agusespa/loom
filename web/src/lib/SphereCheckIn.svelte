@@ -1,9 +1,9 @@
-<!-- The monthly check-in: for each sphere in turn, how much you did of its activities, a score, whether it had enough focus and what would improve it. -->
+<!-- The monthly check-in: for each sphere in turn, the visions for it, how much you did of its activities, a score, whether it had enough focus and what would improve it. -->
 <script lang="ts">
+	import AddButton from './AddButton.svelte';
 	import ActivityEditor, { type ActivityTarget } from './ActivityEditor.svelte';
 	import { failureText, putCheckIn, type Amount, type Focus, type Sphere } from './api.ts';
 	import { fmt } from './dates.ts';
-	import Pencil from './Pencil.svelte';
 	import { AMOUNTS, FOCUS, latest, look, ofEarlier, ofMonth, PROMPTS, SCALE } from './spheres.ts';
 
 	let {
@@ -108,11 +108,8 @@
 			<header class="sheet-head">
 				<button type="button" class="cancel" disabled={saving} onclick={close}>Close</button>
 				<h2 id="check-in-title">{fmt(today, { month: 'long' })} check-in</h2>
-				<button type="submit" class="primary" disabled={saving || !score || !focus}
-					>{last ? 'Save' : 'Next'}</button
-				>
+				{#if target.length > 1}<span class="step">{index + 1} of {target.length}</span>{/if}
 			</header>
-			{#if target.length > 1}<p class="hint">{index + 1} of {target.length}</p>{/if}
 			<div class="who">
 				<span class="badge" style:background={color}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
@@ -122,19 +119,28 @@
 					<p class="about">{sphere.about}</p>
 				</div>
 			</div>
+			{#if sphere.visions?.length}
+				<div class="field">
+					<span id="visions-title">Your vision</span>
+					<ul class="visions" aria-labelledby="visions-title" style:--sphere={color}>
+						{#each sphere.visions as v (v.id)}<li>{v.text}</li>{/each}
+					</ul>
+				</div>
+			{/if}
 			<div class="field activities">
-				<span>What did you do in the last 30 days?</span>
+				<div class="section-head">
+					<span>What did you do in the last 30 days?</span>
+					<AddButton
+						label="Add activity"
+						popup
+						onclick={() => (editing = { sphere: sphere.key, activity: null })}
+					/>
+				</div>
 				{#each sphere.activities as a (a.id)}
 					{@const last = ofEarlier(a.answers, today)}
 					<div class="activity">
 						<div class="activity-top">
 							<span class="activity-name">{a.name}</span>
-							<button
-								type="button"
-								class="edit"
-								aria-label="Edit {a.name}"
-								onclick={() => (editing = { sphere: sphere.key, activity: a })}><Pencil /></button
-							>
 							{#if a.habit}
 								<b>{a.days} {a.days === 1 ? 'day' : 'days'}</b>
 							{:else if last}
@@ -161,12 +167,6 @@
 				{:else}
 					<p class="empty">List what you do for this sphere, and it's easier to judge its focus.</p>
 				{/each}
-				<button
-					type="button"
-					class="add"
-					aria-haspopup="dialog"
-					onclick={() => (editing = { sphere: sphere.key, activity: null })}>Add activity</button
-				>
 			</div>
 			{#if PROMPTS[sphere.key]}
 				<div class="field">
@@ -209,7 +209,21 @@
 				<span>What would improve it most? (optional)</span>
 				<input bind:value={improve} maxlength="200" autocomplete="off" />
 			</label>
-			{#if error}<p class="sheet-error" role="alert">{error}</p>{/if}
+			<footer class="foot">
+				{#if error}
+					<p class="sheet-error" role="alert">{error}</p>
+				{:else if !score || !focus}
+					<p class="about">Pick a score and its focus to go on.</p>
+				{/if}
+				<div class="actions">
+					{#if index > 0}
+						<button type="button" disabled={saving} onclick={() => show(index - 1)}>Back</button>
+					{/if}
+					<button type="submit" class="primary" disabled={saving || !score || !focus}
+						>{last ? 'Save' : 'Next'}</button
+					>
+				</div>
+			</footer>
 		</form>
 	{/if}
 </dialog>
@@ -217,6 +231,28 @@
 <ActivityEditor bind:target={editing} {onchange} />
 
 <style>
+	/* The questions, which head their answers. */
+	.field > span:first-child,
+	.section-head > span {
+		font-size: 16px;
+		font-weight: 600;
+		color: var(--text);
+	}
+
+	.habit-form {
+		gap: 22px;
+	}
+
+	.field {
+		gap: 8px;
+	}
+
+	.section-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
 	.who {
 		display: flex;
 		align-items: center;
@@ -252,10 +288,6 @@
 		gap: 10px;
 	}
 
-	.activities .add {
-		margin: 0;
-	}
-
 	.activity {
 		display: flex;
 		flex-direction: column;
@@ -274,18 +306,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	.activity-top .edit {
-		display: grid;
-		place-items: center;
-		min-width: 32px;
-		min-height: 32px;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--faint);
-	}
-
-	.activity-top > :last-child:not(.edit) {
+	.activity-top > :last-child:not(.activity-name) {
 		flex: none;
 		margin-left: auto;
 		font-variant-numeric: tabular-nums;
@@ -295,6 +316,57 @@
 		font-size: 15px;
 		font-weight: 600;
 		color: var(--text);
+	}
+
+	.visions {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		font-size: 15px;
+		color: var(--text);
+	}
+
+	.visions li {
+		padding-left: 10px;
+		border-left: 3px solid var(--sphere);
+		overflow-wrap: anywhere;
+	}
+
+	.step {
+		justify-self: end;
+		font-size: 13px;
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* Stays in reach at the bottom of the sheet, over its padding. */
+	.foot {
+		position: sticky;
+		bottom: calc(-20px - env(safe-area-inset-bottom)); /* sticking stops at the padding otherwise */
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin-bottom: calc(-20px - env(safe-area-inset-bottom));
+		padding: 12px 0 calc(14px + env(safe-area-inset-bottom));
+		background: var(--surface);
+		border-top: 1px solid var(--border);
+	}
+
+	.foot .sheet-error {
+		margin: 0;
+	}
+
+	.foot button {
+		min-height: 46px;
+		padding-inline: 20px;
+	}
+
+	.foot .primary {
+		flex: 1;
+		font-size: 16px;
 	}
 
 	.empty {

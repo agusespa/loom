@@ -129,12 +129,20 @@ export interface Activity {
 
 export type ActivityInput = Pick<Activity, 'name' | 'habit'>;
 
+/** One statement of the life you want in a sphere. */
+export interface Vision {
+	id: number;
+	text: string;
+}
+
 /** A part of life, rated once a month. The list is fixed; see internal/store/spheres.go. */
 export interface Sphere {
 	key: string;
 	name: string;
 	/** What it covers. */
 	about: string;
+	/** The life you want there, one statement each, in the order they were added. */
+	visions: Vision[];
 	/** Oldest first, one a month at most. */
 	check_ins: CheckIn[];
 	/** In the order they were added. */
@@ -357,6 +365,19 @@ export type CheckInInput = Omit<CheckIn, 'date'> & { activities: { id: number; a
 /** Rate a sphere for this month, replacing the month's earlier check-in. */
 export function putCheckIn(key: string, checkIn: CheckInInput): Promise<SaveResult> {
 	return send('PUT', `/api/spheres/${key}`, checkIn);
+}
+
+/** Adds a vision. With the id of a deleted one, it goes back where it was. */
+export function createVision(sphere: string, text: string, id?: number): Promise<SaveResult> {
+	return send('POST', `/api/spheres/${sphere}/visions`, { id, text });
+}
+
+export function updateVision(id: number, text: string): Promise<SaveResult> {
+	return send('PUT', `/api/visions/${id}`, { text });
+}
+
+export function deleteVision(id: number): Promise<SaveResult> {
+	return send('DELETE', `/api/visions/${id}`);
 }
 
 export function createActivity(sphere: string, activity: ActivityInput): Promise<SaveResult> {

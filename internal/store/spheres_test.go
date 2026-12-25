@@ -70,6 +70,75 @@ func TestCheckInValidation(t *testing.T) {
 	}
 }
 
+func TestVisions(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	mind := func() []Vision {
+		t.Helper()
+		list, err := s.Spheres(ctx, date(t, "2026-12-25"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if list[0].Visions == nil || len(list[0].Visions) != 0 {
+			t.Errorf("health: %+v", list[0].Visions)
+		}
+		return list[1].Visions
+	}
+	long := strings.Repeat("é", 120)
+	for _, text := range []string{" My mind is free ", long} {
+		if _, err := s.CreateVision(ctx, "mind", text, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := mind(); !slices.Equal(got, []Vision{{1, "My mind is free"}, {2, long}}) {
+		t.Errorf("added: %+v", got)
+	}
+	if err := s.UpdateVision(ctx, 1, "I am calm"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteVision(ctx, 2); err != nil {
+		t.Fatal(err)
+	}
+	if got := mind(); !slices.Equal(got, []Vision{{1, "I am calm"}}) {
+		t.Errorf("changed: %+v", got)
+	}
+
+	// Put back, a deleted one returns to its place, unless its id was taken.
+	for _, step := range []struct{ id, want int64 }{{0, 2}, {1, 3}} {
+		if id, err := s.CreateVision(ctx, "mind", "Next", step.id); err != nil || id != step.want {
+			t.Fatalf("create with id %d: %d %v", step.id, id, err)
+		}
+	}
+	if err := s.DeleteVision(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateVision(ctx, "mind", "I am calm", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := mind(); !slices.Equal(got, []Vision{{1, "I am calm"}, {2, "Next"}, {3, "Next"}}) {
+		t.Errorf("put back: %+v", got)
+	}
+
+	var verr *ValidationError
+	for _, text := range []string{" ", long + "é"} {
+		if _, err := s.CreateVision(ctx, "mind", text, 0); !errors.As(err, &verr) {
+			t.Errorf("create %q: %v", text, err)
+		}
+		if err := s.UpdateVision(ctx, 1, text); !errors.As(err, &verr) {
+			t.Errorf("update %q: %v", text, err)
+		}
+	}
+	if _, err := s.CreateVision(ctx, "home", "Tidy", 0); !errors.Is(err, ErrSphereNotFound) {
+		t.Errorf("unknown sphere: %v", err)
+	}
+	if err := s.UpdateVision(ctx, 99, "X"); !errors.Is(err, ErrVisionNotFound) {
+		t.Errorf("update unknown: %v", err)
+	}
+	if err := s.DeleteVision(ctx, 99); !errors.Is(err, ErrVisionNotFound) {
+		t.Errorf("delete unknown: %v", err)
+	}
+}
+
 func TestActivities(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
