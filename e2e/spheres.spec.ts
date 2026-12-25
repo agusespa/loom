@@ -88,7 +88,7 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 	await sheet.getByRole('button', { name: 'About right' }).click();
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(love.getByRole('region', { name: 'Last check-in' })).toContainText('The best that can last');
-	await love.getByRole('button', { name: 'Done' }).click();
+	await love.getByRole('button', { name: 'Close' }).click();
 	await expect(page.getByRole('heading', { name: 'Ease off career a little' })).toBeVisible();
 	expect(spheres.every((s) => s.check_ins.length === 2)).toBe(true);
 });

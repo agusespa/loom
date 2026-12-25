@@ -2,7 +2,8 @@
 <script lang="ts">
 	import type { Sphere } from './api.ts';
 	import { fmt } from './dates.ts';
-	import { openSheet } from './sheet.ts';
+	import { dismissible, openSheet } from './sheet.ts';
+	import SheetClose from './SheetClose.svelte';
 	import { FOCUS, latest, look, ofEarlier, ofMonth, SCALE } from './spheres.ts';
 	import VisionList from './VisionList.svelte';
 
@@ -46,6 +47,7 @@
 	bind:this={dialog}
 	aria-labelledby="sphere-title"
 	onclose={() => (target = null)}
+	{@attach dismissible}
 >
 	{#if sphere}
 		{@const { color, icon } = look(sphere.key)}
@@ -59,7 +61,7 @@
 					<p class="about">{sphere.about}</p>
 				</div>
 			</div>
-			<button type="button" onclick={() => (target = null)}>Done</button>
+			<SheetClose onclick={() => (target = null)} />
 		</header>
 
 		<section class="status" aria-label="Last check-in">

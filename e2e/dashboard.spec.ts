@@ -30,7 +30,9 @@ test('shows the week and its details', async ({ page, request }) => {
 	// Workout is done today. Dance can still be done today.
 	const workoutMisses = Math.max(0, 2 - left);
 	const danceMisses = Math.max(0, 3 - left);
-	await expect(page.locator('.pill .num')).toHaveText(Math.round(100 / (1 + workoutMisses + danceMisses)) + '%');
+	await expect(page.getByRole('img', { name: /^Score/ })).toHaveAccessibleName(
+		`Score: ${Math.round(100 / (1 + workoutMisses + danceMisses))}%`
+	);
 
 	const workout = habitRow(page, 'Workout');
 	await expect(workout.locator('.tally')).toHaveText(/^1\/\d$/);
@@ -55,24 +57,22 @@ test('shows the week and its details', async ({ page, request }) => {
 	await menu(page, 'Dance').getByRole('menuitemradio', { name: /Nothing/ }).click();
 	await expect(dance.getByRole('cell', { name: new RegExp(`${weekday}: nothing`) })).toBeVisible();
 
-	// The insight cards open a table of every habit's streak and adherence.
-	const cards = page.getByRole('button', { name: /streaks and adherence by habit/ });
-	const table = page.locator('#habit-insights');
-	await expect(cards).toHaveAttribute('aria-expanded', 'false');
-	await cards.click();
-	await expect(cards).toHaveAttribute('aria-expanded', 'true');
-	await expect(table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Workout' }) })).toContainText(
+	// The streak card opens a sheet with every habit's streak and adherence.
+	const streak = page.getByRole('button', { name: /^Longest streak/ });
+	const sheet = page.getByRole('dialog', { name: 'Streaks' });
+	await streak.click();
+	await expect(sheet.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Workout' }) })).toContainText(
 		Math.round(100 / (1 + workoutMisses)) + '%'
 	);
-	await cards.click();
-	await expect(table).toBeHidden();
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(sheet).toBeHidden();
 
 	// Last week the habits hadn't started, and there's no going past this week.
 	await page.getByRole('button', { name: 'Previous week' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Quiet week');
 	await expect(page.getByText('No habits this week.')).toBeVisible();
-	// With no score there's no score card.
-	await expect(page.locator('.pill')).toHaveCount(0);
+	// With no score there's no ring.
+	await expect(page.getByRole('img', { name: /^Score/ })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Next week' }).click();
 	await expect(page.getByText(/^Week \d+ · /)).toBeVisible();
 	// Disabled nav buttons are hidden.
@@ -141,7 +141,7 @@ test('adds, changes, archives and deletes a habit', async ({ page, request }) =>
 	await detail.getByRole('button', { name: 'Delete Guitar' }).click();
 	await expect(sheet.getByRole('button', { name: /Guitar/ })).toHaveCount(0);
 
-	await sheet.getByRole('button', { name: 'Done' }).click();
+	await sheet.getByRole('button', { name: 'Close' }).click();
 	await expect(sheet).toBeHidden();
 	await expect(page.locator('html')).not.toHaveCSS('overflow-y', 'hidden');
 });
@@ -166,7 +166,7 @@ test('opens the add form directly when all habits are archived', async ({ page, 
 		await sheet.getByRole('button', { name: 'Edit Workout' }).click();
 		await page.getByRole('dialog', { name: 'Edit habit' }).getByRole('button', { name: 'Restore' }).click();
 		await expect(habitRow(page, 'Workout')).toBeVisible();
-		await sheet.getByRole('button', { name: 'Done' }).click();
+		await sheet.getByRole('button', { name: 'Close' }).click();
 		await expect(page.getByRole('button', { name: 'Edit habits' })).toBeVisible();
 	} finally {
 		await setArchived(false);

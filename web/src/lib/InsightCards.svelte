@@ -1,14 +1,13 @@
 <script lang="ts">
 	import type { Insights, StreakUnit } from './api.ts';
-	import { slide } from 'svelte/transition';
 	import { delta, pct } from './dates.ts';
-	import { motion } from './motion.ts';
+	import { dismissible, openSheet } from './sheet.ts';
+	import SheetClose from './SheetClose.svelte';
 
 	let { insights }: { insights: Insights } = $props();
 
-	// Tapping the cards shows every habit's streak and adherence. Closed, each card has the edges of
-	// more cards peeking out under it, as if stacked: the hint that there's more.
-	let open = $state(false);
+	// Tapping the streak opens a sheet with every habit's. The 8 weeks are a summary, nothing to open.
+	let dialog = $state<HTMLDialogElement>();
 
 	const streak = $derived(insights.streak);
 	const change = $derived(delta(insights.adherence, insights.prev_adherence));
@@ -50,17 +49,10 @@
 	{/if}
 {/snippet}
 
-<button
-	type="button"
-	class="cards"
-	class:open
-	aria-expanded={open}
-	aria-controls="habit-insights"
-	aria-label="{open ? 'Hide' : 'Show'} streaks and adherence by habit"
-	onclick={() => (open = !open)}
->
-	<span class="card">
+<div class="cards">
+	<button type="button" class="card" aria-haspopup="dialog" onclick={() => dialog && openSheet(dialog)}>
 		<span class="muted small">Longest streak</span>
+		<svg class="chev" viewBox="0 0 9 14" aria-hidden="true"><path d="M1.5 1.5 7 7l-5.5 5.5" /></svg>
 		{#if streak}
 			<span class="v">{streak.count}<span class="unit">{unit(streak.count, streak.unit)}</span></span>
 			<span class="sub">{streak.name}</span>
@@ -68,10 +60,10 @@
 			<span class="v">0</span>
 			<span class="sub">None running</span>
 		{/if}
-	</span>
+	</button>
 
 	{#if insights.adherence !== null}
-		<span class="card">
+		<div class="card">
 			<span class="muted small">8 weeks</span>
 			<span class="v">{pct(insights.adherence)}{@render trend(change, insights.prev_adherence)}</span>
 			<svg
@@ -92,27 +84,35 @@
 				{/each}
 				{#if last}<circle class="now" cx={last.x} cy={last.y} r="2.5" />{/if}
 			</svg>
-		</span>
+		</div>
 	{/if}
-</button>
+</div>
 
-{#if open}
-	<table id="habit-insights" class="habit-insights" transition:slide={{ duration: motion(220) }}>
-		<thead>
-			<tr>
-				<th scope="col">Habit</th>
-				<th scope="col">Streak</th>
-				<th scope="col">8 weeks</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each insights.habits as h (h.key)}
+<dialog class="sheet detail" bind:this={dialog} aria-labelledby="insights-title" {@attach dismissible}>
+	<header class="sheet-head">
+		<h2 id="insights-title" tabindex="-1">Streaks</h2>
+		<SheetClose onclick={() => dialog?.close()} />
+	</header>
+	{#if insights.habits.length}
+		<table class="habit-insights">
+			<thead>
 				<tr>
-					<th scope="row">{h.name}</th>
-					<td>{h.streak ? `${h.streak} ${unit(h.streak, h.unit)}` : '0'}</td>
-					<td>{pct(h.adherence)}{@render trend(delta(h.adherence, h.prev_adherence), h.prev_adherence)}</td>
+					<th scope="col">Habit</th>
+					<th scope="col">Streak</th>
+					<th scope="col">8 weeks</th>
 				</tr>
-			{/each}
-		</tbody>
-	</table>
-{/if}
+			</thead>
+			<tbody>
+				{#each insights.habits as h (h.key)}
+					<tr>
+						<th scope="row">{h.name}</th>
+						<td>{h.streak ? `${h.streak} ${unit(h.streak, h.unit)}` : '0'}</td>
+						<td>{pct(h.adherence)}{@render trend(delta(h.adherence, h.prev_adherence), h.prev_adherence)}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	{:else}
+		<p class="muted">No habits this week.</p>
+	{/if}
+</dialog>

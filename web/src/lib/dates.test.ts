@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, ago, dayDiff, delta, isoWeek, isoYear, pct } from './dates.ts';
+import { addDays, dayDiff, delta, isoWeek, isoYear, pct } from './dates.ts';
 
 describe('isoWeek', () => {
 	it('numbers weeks by their Thursday', () => {
@@ -39,16 +39,6 @@ describe('pct', () => {
 	it('rounds and shows a dash for no value', () => {
 		expect(pct(0.666)).toBe('67%');
 		expect(pct(null)).toBe('–');
-	});
-});
-
-describe('ago', () => {
-	const now = Date.UTC(2026, 10, 21, 12);
-	it('picks a unit', () => {
-		expect(ago(now - 20_000, now)).toBe('just now');
-		expect(ago(now - 5 * 60_000, now)).toBe('5 min ago');
-		expect(ago(now - 3 * 3600_000, now)).toBe('3 h ago');
-		expect(ago(now - 3 * 86400_000, now)).toBe('3 days ago');
 	});
 });
 

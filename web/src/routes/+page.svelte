@@ -2,12 +2,13 @@
 	import { replaceState } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { fetchWeek, putDay, type Status, type Week } from '#lib/api.ts';
-	import { addDays, ago, delta, fmt, isoWeek, pct } from '#lib/dates.ts';
+	import { addDays, delta, fmt, isoWeek } from '#lib/dates.ts';
 	import Pencil from '#lib/Pencil.svelte';
 	import HabitEditor from '#lib/HabitEditor.svelte';
 	import HabitGrid from '#lib/HabitGrid.svelte';
 	import InsightCards from '#lib/InsightCards.svelte';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
+	import ScoreRing from '#lib/ScoreRing.svelte';
 	import SwipeNav from '#lib/SwipeNav.svelte';
 
 	// Everything comes from GET /api/week. Habits are managed here; n8n marks
@@ -20,6 +21,9 @@
 	let loading = $state(true);
 	let editingHabits = $state(false);
 
+	const adherence = $derived(week?.summary.adherence ?? null);
+	/** Change on last week in percentage points, or null when there's nothing to compare. */
+	const change = $derived(week ? delta(adherence, week.prev_adherence) : null);
 	const isCurrent = $derived(!!week && (current === null || week.start === latestStart));
 	const showAdd = $derived(isCurrent && week?.habits.length === 0);
 
@@ -89,10 +93,9 @@
 		return Promise.resolve();
 	}
 
-	/** Change on last week in percentage points, or null when there's nothing to compare. */
 	type Tier = 'great' | 'good' | 'mixed' | 'bad' | 'failed';
 
-	/** The week's grade: it picks both the headline and the score's color, so the two always agree. */
+	/** The week's grade: it picks both the headline and the ring's color, so the two always agree. */
 	function tier(adherence: number): Tier {
 		if (adherence >= 0.85) return 'great';
 		if (adherence >= 0.6) return 'good';
@@ -159,29 +162,27 @@
 					>
 				</div>
 				<h1>{week ? headline(week) : loading ? 'Loading…' : 'Loom'}</h1>
+				<!-- Keeps its line when there's nothing to compare, so the week arrows stay put. -->
+				<p class="versus">
+					{#if change === null}
+						&nbsp;
+					{:else if change === 0}
+						Level with last week
+					{:else}
+						<svg
+							class:down={change < 0}
+							viewBox="0 0 10 10"
+							role="img"
+							aria-label={change > 0 ? 'Up' : 'Down'}><path d="M5 1.2 9.2 8.4H.8z" /></svg
+						>
+						{Math.abs(change)}
+						{Math.abs(change) === 1 ? 'point' : 'points'} on last week
+					{/if}
+				</p>
 			</div>
-			<!-- No score yet (nothing done or missed): no score card at all. -->
-			{#if week && week.summary.adherence !== null}
-				{@const a = week.summary.adherence}
-				{@const d = delta(a, week.prev_adherence)}
-				<div class="score">
-					<div class="pill {tier(a)}">
-						<span class="num">{Math.round(a * 100)}<span class="unit">%</span></span>
-						{#if d !== null}
-							<span
-								class="delta"
-								class:up={d > 0}
-								class:down={d < 0}
-								title="vs {pct(week.prev_adherence)} last week"
-								aria-label="{d > 0 ? 'Up' : d < 0 ? 'Down' : 'Level'} {Math.abs(d)} points on last week"
-							>
-								<span class="arrow" aria-hidden="true">{d > 0 ? '▲' : d < 0 ? '▼' : '='}</span>{d === 0
-									? ''
-									: Math.abs(d)}
-							</span>
-						{/if}
-					</div>
-				</div>
+			<!-- No score yet (nothing done or missed): no ring at all. -->
+			{#if week && adherence !== null}
+				<ScoreRing {adherence} grade={tier(adherence)} />
 			{/if}
 		</header>
 	</div>
@@ -199,6 +200,7 @@
 	{/if}
 
 	{#if week}
+		<InsightCards insights={week.insights} />
 		<SwipeNav canPrev={!!week} canNext={!!week && !isCurrent} onswipe={go}>
 			<section class="week-habits">
 				{#if week.habits.length}
@@ -215,12 +217,5 @@
 				{/if}
 			</section>
 		</SwipeNav>
-	{/if}
-
-	{#if week}
-		<InsightCards insights={week.insights} />
-		<footer class="muted small">
-			<p>{week.updated_at ? `Updated ${ago(week.updated_at)}` : 'Nothing logged yet'}</p>
-		</footer>
 	{/if}
 </main>

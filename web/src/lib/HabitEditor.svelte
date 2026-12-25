@@ -14,7 +14,8 @@
 		type SaveResult,
 		type Weekday
 	} from './api.ts';
-	import { openSheet } from './sheet.ts';
+	import { dismissible, openSheet } from './sheet.ts';
+	import SheetClose from './SheetClose.svelte';
 
 	let {
 		open = $bindable(),
@@ -286,10 +287,16 @@
 	</button>
 {/snippet}
 
-<dialog class="sheet" bind:this={dialog} onclose={() => (open = false)} aria-labelledby="habits-title">
+<dialog
+	class="sheet"
+	bind:this={dialog}
+	onclose={() => (open = false)}
+	aria-labelledby="habits-title"
+	{@attach dismissible}
+>
 	<header class="sheet-head">
 		<h2 id="habits-title" tabindex="-1">Habits</h2>
-		<button type="button" class="primary" onclick={() => (open = false)}>Done</button>
+		<SheetClose onclick={() => (open = false)} />
 	</header>
 	{#if error && !editing && !adding}<p class="sheet-error" role="alert">{error}</p>{/if}
 	{#if habits}
