@@ -210,26 +210,18 @@
 
 	{#if week}
 		<SwipeNav canPrev={!!week} canNext={!!week && !isCurrent} onswipe={go}>
-			<section>
-				<div class="sec">
-					<span>Habits</span>
-					{#if !showAdd}
-						<button
-							type="button"
-							class="edit-habits"
-							aria-label="Edit habits"
-							onclick={() => (editingHabits = true)}
-						>
-							<Pencil />
-						</button>
-					{/if}
-				</div>
+			<section class="week-habits">
 				{#if week.habits.length}
 					<HabitGrid habits={week.habits} today={week.today} {isCurrent} onedit={edit} />
 				{:else if showAdd}
 					<button type="button" class="add-habit" onclick={() => (editingHabits = true)}>+ Add habit</button>
 				{:else}
 					<div class="empty-list">No habits this week.</div>
+				{/if}
+				{#if !showAdd}
+					<button type="button" class="edit-list" onclick={() => (editingHabits = true)}>
+						<Pencil />Edit habits
+					</button>
 				{/if}
 			</section>
 		</SwipeNav>
