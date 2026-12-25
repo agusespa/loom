@@ -130,7 +130,7 @@
 					{/each}
 				</div>
 				<span class="meaning"
-					>{score ? SCALE[score - 1] : '1 is unsustainable, 10 is perfect'}{#if before}<span
+					>{score ? SCALE[score - 1] : '1 is nothing like your vision, 10 is fully there'}{#if before}<span
 							>{fmt(before.date, { month: 'long' })}: {before.score}</span
 						>{/if}</span
 				>

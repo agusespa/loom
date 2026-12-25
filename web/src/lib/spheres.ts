@@ -50,21 +50,21 @@ export const FOCUS: [Focus, string][] = [
 	['too_much', 'Too much']
 ];
 
-/** What each score means, so that a 7 is the same thing every month. */
+/** How close a sphere is to your vision at each score, so that a 7 is the same thing every month. */
 export const SCALE = [
-	'Unsustainable',
-	'Hopeless',
-	'Very bad',
-	'Close to intolerable',
-	'Avoiding the problem',
-	'Weak, but not painful',
+	'Nothing like my vision',
+	'Very far from it',
+	'Far from it',
+	'More wrong than right',
+	'Half of it is there',
+	'Fair, with clear gaps',
 	'Solid, coasting',
 	'A source of pride',
-	'The best that can last',
-	'Perfect, for a moment'
+	'Almost all I want',
+	'My vision, fully lived'
 ];
 
-/** How good a score is, for its color. The steps follow SCALE: up to 4 hurts, 5 and 6 are weak, 7 is solid. */
+/** How good a score is, for its color. The steps follow SCALE: up to 4 is far from the vision, 5 and 6 are partway, 7 is solid. */
 export const level = (score: number): 'low' | 'middle' | 'high' =>
 	score <= 4 ? 'low' : score <= 6 ? 'middle' : 'high';
 
