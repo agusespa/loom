@@ -170,14 +170,28 @@ func TestGoalCRUD(t *testing.T) {
 
 func TestSphereCheckIn(t *testing.T) {
 	h := newServer(t, "2026-12-01 02:00") // still 30 November's tracker day
-	rec := do(t, h, "PUT", "/api/spheres/health", `{"score":7,"focus":"too_little","improve":"Sleep earlier"}`)
-	if rec.Code != 200 {
-		t.Fatalf("check in: %d %s", rec.Code, rec.Body)
+	do(t, h, "PUT", "/api/days/2026-11-29/workout", `{"status":"done"}`)
+	for _, step := range []struct {
+		method, url, body string
+		want              int
+	}{
+		{"POST", "/api/spheres/health/activities", `{"name":"Stretch"}`, 201},
+		{"POST", "/api/spheres/health/activities", `{"name":"Gym"}`, 201},
+		{"POST", "/api/spheres/health/activities", `{"name":"Swim"}`, 201},
+		{"PUT", "/api/activities/2", `{"name":"Train","habit":"workout"}`, 204},
+		{"DELETE", "/api/activities/3", "", 204},
+		{"PUT", "/api/spheres/health", `{"score":7,"focus":"too_little","improve":"Sleep earlier","activities":[{"id":1,"amount":"little"}]}`, 200},
+	} {
+		if rec := do(t, h, step.method, step.url, step.body); rec.Code != step.want {
+			t.Fatalf("%s %s: %d %s", step.method, step.url, rec.Code, rec.Body)
+		}
 	}
-	rec = do(t, h, "GET", "/api/spheres", "")
+	rec := do(t, h, "GET", "/api/spheres", "")
 	for _, want := range []string{
-		`{"key":"health","name":"Health","about":"Body, sleep, food and exercise","check_ins":[{"date":"2026-11-30","score":7,"focus":"too_little","improve":"Sleep earlier"}]}`,
-		`"check_ins":[]`,
+		`{"key":"health","name":"Health","about":"Body, sleep, food and exercise","check_ins":[{"date":"2026-11-30","score":7,"focus":"too_little","improve":"Sleep earlier"}],` +
+			`"activities":[{"id":1,"name":"Stretch","habit":null,"days":null,"answers":[{"date":"2026-11-30","amount":"little"}]},` +
+			`{"id":2,"name":"Train","habit":"workout","days":1,"answers":[]}]}`,
+		`"check_ins":[],"activities":[]`,
 		`"today":"2026-11-30"`,
 	} {
 		if !strings.Contains(rec.Body.String(), want) {
@@ -291,6 +305,11 @@ func TestErrors(t *testing.T) {
 		{"DELETE", "/api/goals/99", "", 404},
 		{"PUT", "/api/spheres/home", `{"score":5,"focus":"right"}`, 404},
 		{"PUT", "/api/spheres/health", `{"focus":"right"}`, 400},
+		{"PUT", "/api/spheres/health", `{"score":5,"focus":"right","activities":[{"id":9,"amount":"none"}]}`, 404},
+		{"POST", "/api/spheres/home/activities", `{"name":"Clean"}`, 404},
+		{"POST", "/api/spheres/health/activities", `{"name":"Yoga","habit":"yoga"}`, 404},
+		{"PUT", "/api/activities/9", `{"name":"Run"}`, 404},
+		{"DELETE", "/api/activities/run", "", 404},
 		{"PUT", "/api/spheres/health", `{"score":5,"focus":"right","date":"2026-10-01"}`, 400},
 		{"GET", "/api/week?start=2026-11-17", "", 400},
 		{"GET", "/api/nope", "", 404},

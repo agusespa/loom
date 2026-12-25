@@ -98,7 +98,10 @@ var ownGoals string
 //go:embed spheres.sql
 var sphereCheckIns string
 
-var migrations = []string{initialSchema, ownGoals, sphereCheckIns}
+//go:embed activities.sql
+var sphereActivities string
+
+var migrations = []string{initialSchema, ownGoals, sphereCheckIns, sphereActivities}
 
 func (s *Store) migrate() error {
 	var version int

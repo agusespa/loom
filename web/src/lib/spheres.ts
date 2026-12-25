@@ -1,4 +1,4 @@
-import type { CheckIn, Focus, Sphere, Spheres } from './api.ts';
+import type { Amount, CheckIn, Focus, Sphere, Spheres } from './api.ts';
 import { dayDiff } from './dates.ts';
 
 /**
@@ -50,6 +50,12 @@ export const FOCUS: [Focus, string][] = [
 	['too_much', 'Too much']
 ];
 
+export const AMOUNTS: [Amount, string][] = [
+	['none', 'Not at all'],
+	['little', 'A little'],
+	['regular', 'Regularly']
+];
+
 /** What each score means, so that a 7 is the same thing every month. */
 export const SCALE = [
 	'Unsustainable',
@@ -68,11 +74,15 @@ export const latest = (s: Sphere): CheckIn | undefined => s.check_ins.at(-1);
 
 const month = (date: string) => date.slice(0, 7);
 
-/** The check-in a sphere has for the month of today. */
-export function thisMonth(s: Sphere, today: string): CheckIn | undefined {
-	const last = latest(s);
+/** The entry for the month of today, from a list with one a month at most, oldest first. */
+export function ofMonth<T extends { date: string }>(list: T[], today: string): T | undefined {
+	const last = list.at(-1);
 	return last && month(last.date) === month(today) ? last : undefined;
 }
+
+/** The last entry from an earlier month than today's, to compare with. */
+export const ofEarlier = <T extends { date: string }>(list: T[], today: string): T | undefined =>
+	list.findLast((e) => month(e.date) < month(today));
 
 /** The day of the last check-in on any sphere. */
 export function lastCheckIn(spheres: Sphere[]): string | null {
@@ -87,7 +97,7 @@ const REST_DAYS = 14;
 
 /** The spheres left to rate this month; empty when there's nothing to ask for. */
 export function due({ spheres, today }: Spheres): Sphere[] {
-	const left = spheres.filter((s) => !thisMonth(s, today));
+	const left = spheres.filter((s) => !ofMonth(s.check_ins, today));
 	const last = lastCheckIn(spheres);
 	if (left.length === spheres.length && last && dayDiff(last, today) < REST_DAYS) return [];
 	return left;

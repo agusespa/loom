@@ -1,18 +1,22 @@
-<!-- The monthly check-in: each sphere in turn gets a score, whether it had enough focus and what would improve it. -->
+<!-- The monthly check-in: for each sphere in turn, how much you did of its activities, a score, whether it had enough focus and what would improve it. -->
 <script lang="ts">
-	import { failureText, putCheckIn, type Focus, type Sphere } from './api.ts';
+	import ActivityEditor, { type ActivityTarget } from './ActivityEditor.svelte';
+	import { failureText, putCheckIn, type Amount, type Focus, type Sphere } from './api.ts';
 	import { fmt } from './dates.ts';
-	import { FOCUS, latest, look, SCALE, thisMonth } from './spheres.ts';
+	import Pencil from './Pencil.svelte';
+	import { AMOUNTS, FOCUS, latest, look, ofEarlier, ofMonth, SCALE } from './spheres.ts';
 
 	let {
 		target = $bindable(),
+		spheres,
 		today,
 		onchange
 	}: {
-		/** The spheres to rate, one after the other; null closes the sheet. */
-		target: Sphere[] | null;
+		/** The keys of the spheres to rate, one after the other; null closes the sheet. */
+		target: string[] | null;
+		spheres: Sphere[];
 		today: string;
-		/** Called after each saved sphere, so they can be loaded again. */
+		/** Called after each saved sphere or activity, so they can be loaded again. */
 		onchange: () => Promise<unknown>;
 	} = $props();
 
@@ -23,11 +27,14 @@
 	let score = $state<number | null>(null);
 	let focus = $state<Focus | null>(null);
 	let improve = $state('');
+	/** How much was done of each activity, by id. */
+	let amounts = $state<Record<number, Amount>>({});
+	let editing = $state.raw<ActivityTarget | null>(null);
 
-	const sphere = $derived(target?.[index]);
+	const find = (key: string | undefined) => spheres.find((s) => s.key === key);
+	const sphere = $derived(find(target?.[index]));
 	const last = $derived(target !== null && index === target.length - 1);
-	/** The check-in before this month's, to compare with. */
-	const before = $derived(sphere?.check_ins.findLast((c) => c !== thisMonth(sphere, today)));
+	const before = $derived(sphere && ofEarlier(sphere.check_ins, today));
 
 	$effect(() => {
 		if (!dialog) return;
@@ -41,12 +48,18 @@
 
 	function show(i: number) {
 		index = i;
-		const s = target![i];
-		const now = thisMonth(s, today);
+		const s = find(target![i])!;
+		const now = ofMonth(s.check_ins, today);
 		// A new month is rated afresh; only what would improve it carries over, until it's changed.
 		score = now?.score ?? null;
 		focus = now?.focus ?? null;
 		improve = latest(s)?.improve ?? '';
+		amounts = Object.fromEntries(
+			s.activities.flatMap((a) => {
+				const answer = ofMonth(a.answers, today);
+				return answer ? [[a.id, answer.amount]] : [];
+			})
+		);
 		error = null;
 		if (dialog) dialog.scrollTop = 0;
 	}
@@ -56,7 +69,14 @@
 		if (!sphere || !score || !focus || saving) return;
 		saving = true;
 		error = null;
-		const res = await putCheckIn(sphere.key, { score, focus, improve: improve.trim() });
+		const res = await putCheckIn(sphere.key, {
+			score,
+			focus,
+			improve: improve.trim(),
+			activities: sphere.activities.flatMap((a) =>
+				!a.habit && amounts[a.id] ? [{ id: a.id, amount: amounts[a.id] }] : []
+			)
+		});
 		if (res.kind === 'ok') {
 			await onchange();
 			if (last) target = null;
@@ -102,6 +122,52 @@
 					<p class="about">{sphere.about}</p>
 				</div>
 			</div>
+			<div class="field activities">
+				<span>What did you do in the last 30 days?</span>
+				{#each sphere.activities as a (a.id)}
+					{@const last = ofEarlier(a.answers, today)}
+					<div class="activity">
+						<div class="activity-top">
+							<span class="activity-name">{a.name}</span>
+							<button
+								type="button"
+								class="edit"
+								aria-label="Edit {a.name}"
+								onclick={() => (editing = { sphere: sphere.key, activity: a })}><Pencil /></button
+							>
+							{#if a.habit}
+								<b>{a.days} {a.days === 1 ? 'day' : 'days'}</b>
+							{:else if last}
+								<span
+									>{fmt(last.date, { month: 'long' })}: {AMOUNTS.find(
+										([v]) => v === last.amount
+									)?.[1].toLowerCase()}</span
+								>
+							{/if}
+						</div>
+						{#if !a.habit}
+							<div class="days" role="group" aria-label={a.name}>
+								{#each AMOUNTS as [value, text] (value)}
+									<button
+										type="button"
+										class="day"
+										aria-pressed={amounts[a.id] === value}
+										onclick={() => (amounts[a.id] = value)}>{text}</button
+									>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				{:else}
+					<p class="empty">List what you do for this sphere, and it's easier to judge its focus.</p>
+				{/each}
+				<button
+					type="button"
+					class="add"
+					aria-haspopup="dialog"
+					onclick={() => (editing = { sphere: sphere.key, activity: null })}>Add activity</button
+				>
+			</div>
 			<div class="field">
 				<span>How is it going?</span>
 				<div class="days" role="group" aria-label="How is it going?">
@@ -140,6 +206,8 @@
 	{/if}
 </dialog>
 
+<ActivityEditor bind:target={editing} {onchange} />
+
 <style>
 	.who {
 		display: flex;
@@ -170,6 +238,59 @@
 		margin: 0;
 		font-size: 13px;
 		color: var(--muted);
+	}
+
+	.activities {
+		gap: 10px;
+	}
+
+	.activities .add {
+		margin: 0;
+	}
+
+	.activity {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.activity-top {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+
+	.activity-name {
+		font-size: 15px;
+		color: var(--text);
+		overflow-wrap: anywhere;
+	}
+
+	.activity-top .edit {
+		display: grid;
+		place-items: center;
+		min-width: 32px;
+		min-height: 32px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--faint);
+	}
+
+	.activity-top > :last-child:not(.edit) {
+		flex: none;
+		margin-left: auto;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.activity-top b {
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--text);
+	}
+
+	.empty {
+		margin: 0;
 	}
 
 	.days .score {

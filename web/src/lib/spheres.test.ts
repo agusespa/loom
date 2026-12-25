@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckIn, Focus, Sphere } from './api.ts';
-import { advice, due, lastCheckIn, petal, thisMonth, WHEEL } from './spheres.ts';
+import { advice, due, lastCheckIn, ofEarlier, ofMonth, petal, WHEEL } from './spheres.ts';
 
 const checkIn = (date: string, score = 5, focus: Focus = 'right', improve = ''): CheckIn => ({
 	date,
@@ -12,14 +12,18 @@ const sphere = (name: string, ...check_ins: CheckIn[]): Sphere => ({
 	key: name.toLowerCase(),
 	name,
 	about: '',
-	check_ins
+	check_ins,
+	activities: []
 });
 
-it('finds the check-in of the month', () => {
-	const s = sphere('Health', checkIn('2026-11-30', 4), checkIn('2026-12-02', 6));
-	expect(thisMonth(s, '2026-12-31')?.score).toBe(6);
-	expect(thisMonth(s, '2027-01-01')).toBeUndefined();
-	expect(thisMonth(sphere('Mind'), '2026-12-31')).toBeUndefined();
+it('finds the check-in of the month and the one before', () => {
+	const list = [checkIn('2026-11-30', 4), checkIn('2026-12-02', 6)];
+	expect(ofMonth(list, '2026-12-31')?.score).toBe(6);
+	expect(ofMonth(list, '2027-01-01')).toBeUndefined();
+	expect(ofMonth([], '2026-12-31')).toBeUndefined();
+	expect(ofEarlier(list, '2026-12-31')?.score).toBe(4);
+	expect(ofEarlier(list, '2027-01-01')?.score).toBe(6);
+	expect(ofEarlier(list, '2026-11-30')).toBeUndefined();
 });
 
 describe('due', () => {

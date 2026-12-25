@@ -62,6 +62,9 @@ func New(s *store.Store, static fs.FS, clock Clock) http.Handler {
 	mux.Handle("DELETE /api/goals/{id}", deleteGoalHandler(s))
 	mux.Handle("GET /api/spheres", spheresHandler(s, clock))
 	mux.Handle("PUT /api/spheres/{key}", putCheckInHandler(s, clock))
+	mux.Handle("POST /api/spheres/{key}/activities", createActivityHandler(s))
+	mux.Handle("PUT /api/activities/{id}", updateActivityHandler(s))
+	mux.Handle("DELETE /api/activities/{id}", deleteActivityHandler(s))
 	mux.Handle("/mcp", newMCPHandler(s, clock))
 	mux.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -378,21 +381,24 @@ func goalID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
-// GET /api/spheres lists every sphere of life with its monthly check-ins.
+// GET /api/spheres lists every sphere of life with its monthly check-ins and
+// its activities.
 func spheresHandler(s *store.Store, clock Clock) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		spheres, err := s.Spheres(r.Context())
+		today := clock.Today()
+		spheres, err := s.Spheres(r.Context(), today)
 		if err != nil {
 			serverError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"spheres": spheres, "today": clock.Today().Format(time.DateOnly)})
+		writeJSON(w, http.StatusOK, map[string]any{"spheres": spheres, "today": today.Format(time.DateOnly)})
 	}
 }
 
-// PUT /api/spheres/{key} {"score": 7, "focus": "too_little", "improve": "Sleep earlier"}
-// is the sphere's check-in for this month, replacing the one it has. focus is
-// too_little, right or too_much.
+// PUT /api/spheres/{key} {"score": 7, "focus": "too_little", "improve": "Sleep earlier",
+// "activities": [{"id": 1, "amount": "little"}]} is the sphere's check-in for
+// this month, replacing the one it has. focus is too_little, right or
+// too_much; amount is none, little or regular.
 func putCheckInHandler(s *store.Store, clock Clock) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in store.CheckInInput
@@ -406,6 +412,67 @@ func putCheckInHandler(s *store.Store, clock Clock) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, c)
 	}
+}
+
+// POST /api/spheres/{key}/activities {"name": "Dance", "habit": "dance"} adds
+// something you do for a sphere. habit may be left out.
+func createActivityHandler(s *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in store.ActivityInput
+		if !decode(w, r, &in) {
+			return
+		}
+		id, err := s.CreateActivity(r.Context(), r.PathValue("key"), in)
+		if err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]int64{"id": id})
+	}
+}
+
+// PUT /api/activities/{id} renames an activity and sets its habit, none when
+// it's left out.
+func updateActivityHandler(s *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := activityID(w, r)
+		if !ok {
+			return
+		}
+		var in store.ActivityInput
+		if !decode(w, r, &in) {
+			return
+		}
+		if err := s.UpdateActivity(r.Context(), id, in); err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// DELETE /api/activities/{id} removes an activity with its answers.
+func deleteActivityHandler(s *store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := activityID(w, r)
+		if !ok {
+			return
+		}
+		if err := s.DeleteActivity(r.Context(), id); err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func activityID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeStoreError(w, store.ErrActivityNotFound)
+		return 0, false
+	}
+	return id, true
 }
 
 // ---------- helpers ----------
@@ -431,6 +498,8 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		jsonError(w, http.StatusNotFound, "unknown goal")
 	case errors.Is(err, store.ErrSphereNotFound):
 		jsonError(w, http.StatusNotFound, "unknown sphere")
+	case errors.Is(err, store.ErrActivityNotFound):
+		jsonError(w, http.StatusNotFound, "unknown activity")
 	default:
 		serverError(w, err)
 	}

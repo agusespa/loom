@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fetchSpheres, type Sphere, type Spheres } from '#lib/api.ts';
+	import { fetchSpheres, type Spheres } from '#lib/api.ts';
 	import { fmt } from '#lib/dates.ts';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
 	import SphereCheckIn from '#lib/SphereCheckIn.svelte';
@@ -9,7 +9,7 @@
 
 	let data = $state.raw<Spheres | null>(null);
 	let banner = $state<'offline' | 'expired' | { status: number } | null>(null);
-	let target = $state.raw<Sphere[] | null>(null);
+	let target = $state.raw<string[] | null>(null); // the keys of the spheres being rated
 	let loads = 0; // only the newest load is applied
 
 	const left = $derived(data ? due(data) : []);
@@ -21,7 +21,7 @@
 	});
 
 	// The spheres as last loaded, shown at launch while load() asks the server for the latest.
-	const SAVED = 'loom:spheres';
+	const SAVED = 'loom:spheres-v2'; // the first version had no activities
 	function restore() {
 		try {
 			data = JSON.parse(localStorage.getItem(SAVED) ?? 'null');
@@ -54,7 +54,7 @@
 
 <PullToRefresh onrefresh={load} />
 {#if data}
-	<SphereCheckIn bind:target today={data.today} onchange={load} />
+	<SphereCheckIn bind:target spheres={data.spheres} today={data.today} onchange={load} />
 {/if}
 
 <main>
@@ -79,7 +79,12 @@
 
 	{#if data}
 		{#if left.length}
-			<button type="button" class="review-card" aria-haspopup="dialog" onclick={() => (target = left)}>
+			<button
+				type="button"
+				class="review-card"
+				aria-haspopup="dialog"
+				onclick={() => (target = left.map((s) => s.key))}
+			>
 				<span>
 					<b>{fmt(data.today, { month: 'long' })} check-in</b>
 					<span class="muted small"
@@ -93,7 +98,7 @@
 		{/if}
 
 		<div class="flower">
-			<SphereWheel spheres={data.spheres} onpick={(s) => (target = [s])} />
+			<SphereWheel spheres={data.spheres} onpick={(s) => (target = [s.key])} />
 		</div>
 
 		{#if tip}
@@ -107,7 +112,7 @@
 			{#each data.spheres as s (s.key)}
 				{@const c = latest(s)}
 				{@const { color, icon } = look(s.key)}
-				<button type="button" class="goal sphere" aria-haspopup="dialog" onclick={() => (target = [s])}>
+				<button type="button" class="goal sphere" aria-haspopup="dialog" onclick={() => (target = [s.key])}>
 					<svg viewBox="0 0 24 24" aria-hidden="true" style:color><path d={icon} /></svg>
 					<span class="text">
 						<span class="goal-top">

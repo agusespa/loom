@@ -63,6 +63,25 @@ if curl -fsS "$BASE/api/goals" | grep -q '"goals":\[\]'; then
   goal '{"horizon":"perennial","name":"Write every day","priority":"mid","progress":0.5}'
 fi
 
+# What is done for the spheres, unless something is listed.
+if ! curl -fsS "$BASE/api/spheres" | grep -q '"habit"'; then
+  does() {
+    curl -fsS -X POST -H 'Content-Type: application/json' \
+      --data "{\"name\":\"$2\",\"habit\":${3:-null}}" "$BASE/api/spheres/$1/activities" >/dev/null
+  }
+  does health 'Work out' '"workout"'
+  does health 'Cook at home'
+  does mind 'Meditate'
+  does career 'Take a course'
+  does finances 'Review the budget'
+  does creativity 'Write' '"writing"'
+  does creativity 'Play the piano'
+  does love 'Plan a date'
+  does family 'Call home'
+  does friends 'Dance' '"dance"'
+  does friends 'See friends'
+fi
+
 # This month's check-in, unless there is one.
 if ! curl -fsS "$BASE/api/spheres" | grep -q '"score"'; then
   sphere() { put "/api/spheres/$1" "{\"score\":$2,\"focus\":\"$3\",\"improve\":\"${4:-}\"}"; }
