@@ -44,22 +44,6 @@ const LOOKS: Record<string, { color: string; icon: string }> = {
 export const look = (key: string) =>
 	LOOKS[key] ?? { color: '#8a8a92', icon: 'M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0' };
 
-/**
- * What each sphere is like when it's going well, by key, to hold it against before scoring it. Only
- * for reading: nothing is answered or saved. They're about how things are, not what you do, and
- * general enough to last.
- */
-export const PROMPTS: Record<string, string[]> = {
-	health: ['I feel fit and have energy', 'I sleep well', 'I eat well'],
-	mind: ['I handle my emotions well', 'I feel calm and present', 'I have a sense of purpose'],
-	career: ['I enjoy my work', "I'm learning and growing", 'What I do has a positive impact'],
-	finances: ['I earn enough for the life I want', 'My savings are growing', 'I feel secure about the future'],
-	creativity: ['I enjoy creating', "I'm getting better at it", "I'm proud of what I make"],
-	love: ['I have a deep and meaningful relationship', 'I can be open and honest'],
-	family: ["I'm close to my family", 'I can be open and honest with them'],
-	friends: ['I have friends I can count on', 'I feel part of a community', 'I have fun']
-};
-
 export const FOCUS: [Focus, string][] = [
 	['too_little', 'Too little'],
 	['right', 'About right'],

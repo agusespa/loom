@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { failureText, putCheckIn, type Focus, type Sphere } from './api.ts';
 	import { fmt } from './dates.ts';
-	import { FOCUS, latest, look, ofEarlier, ofMonth, PROMPTS, SCALE } from './spheres.ts';
+	import { FOCUS, latest, look, ofEarlier, ofMonth, SCALE } from './spheres.ts';
 
 	let {
 		target = $bindable(),
@@ -105,22 +105,16 @@
 					<p class="about">{sphere.about}</p>
 				</div>
 			</div>
-			{#if sphere.visions?.length}
-				<div class="field">
-					<span id="visions-title">Your vision</span>
+			<div class="field">
+				<span id="visions-title">Your vision</span>
+				{#if sphere.visions?.length}
 					<ul class="visions" aria-labelledby="visions-title" style:--sphere={color}>
 						{#each sphere.visions as v (v.id)}<li>{v.text}</li>{/each}
 					</ul>
-				</div>
-			{/if}
-			{#if PROMPTS[sphere.key]}
-				<div class="field">
-					<span id="prompts-title">What good looks like</span>
-					<ul class="prompts" aria-labelledby="prompts-title">
-						{#each PROMPTS[sphere.key] as prompt (prompt)}<li>{prompt}</li>{/each}
-					</ul>
-				</div>
-			{/if}
+				{:else}
+					<p class="about">None yet. Add one from the sphere's page to have something to score against.</p>
+				{/if}
+			</div>
 			<div class="field">
 				<span>How is it going?</span>
 				<div class="days" role="group" aria-label="How is it going?">
@@ -269,17 +263,6 @@
 	.foot .primary {
 		flex: 1;
 		font-size: 16px;
-	}
-
-	.prompts {
-		margin: 0;
-		padding-left: 18px;
-		font-size: 15px;
-		color: var(--text);
-	}
-
-	.prompts li + li {
-		margin-top: 4px;
 	}
 
 	.days .score {

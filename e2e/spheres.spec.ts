@@ -13,7 +13,7 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 		name,
 		about: `About ${name}`,
 		check_ins: [{ date: '2026-11-10', score: 6, focus: 'right', improve: `Better ${name}` }] as CheckIn[],
-		visions: [{ id: 1, text: `Great ${name}` }]
+		visions: name === 'Mind' ? [] : [{ id: 1, text: `Great ${name}` }]
 	}));
 	const today = '2026-12-05';
 	await page.route('**/api/spheres', (route) => route.fulfill({ json: { spheres, today } }));
@@ -37,9 +37,6 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 	await expect(sheet.getByText('1 of 8')).toBeVisible();
 	await expect(sheet.getByText('November: 6')).toBeVisible();
 	await expect(sheet.getByRole('list', { name: 'Your vision' })).toContainText('Great Health');
-	const prompts = sheet.getByRole('list', { name: 'What good looks like' });
-	await expect(prompts.getByRole('listitem')).toHaveCount(3);
-	await expect(prompts).toContainText('I sleep well');
 	await sheet.getByRole('button', { name: '7, Solid, coasting' }).click();
 	await expect(next).toBeDisabled(); // needs both answers
 	await sheet.getByRole('button', { name: 'About right' }).click();
@@ -47,6 +44,7 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 
 	// Going back shows what was saved.
 	await expect(sheet.getByText('2 of 8')).toBeVisible();
+	await expect(sheet.getByText('None yet. Add one')).toBeVisible(); // no vision for Mind
 	await sheet.getByRole('button', { name: 'Back' }).click();
 	await expect(sheet.getByRole('button', { name: '7, Solid, coasting' })).toHaveAttribute('aria-pressed', 'true');
 	await next.click();
@@ -58,7 +56,6 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 	await card.click();
 	for (const name of NAMES.slice(1)) {
 		await expect(sheet.getByText(name, { exact: true })).toBeVisible();
-		await expect(prompts).toBeVisible();
 		await sheet.getByRole('button', { name: name === 'Love' ? /^3,/ : /^8,/ }).click();
 		await sheet
 			.getByRole('button', { name: name === 'Love' ? 'Too little' : name === 'Career' ? 'Too much' : 'About right' })
