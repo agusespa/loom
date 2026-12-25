@@ -4,7 +4,7 @@
 	import { failureText, putCheckIn, type Amount, type Focus, type Sphere } from './api.ts';
 	import { fmt } from './dates.ts';
 	import Pencil from './Pencil.svelte';
-	import { AMOUNTS, FOCUS, latest, look, ofEarlier, ofMonth, SCALE } from './spheres.ts';
+	import { AMOUNTS, FOCUS, latest, look, ofEarlier, ofMonth, PROMPTS, SCALE } from './spheres.ts';
 
 	let {
 		target = $bindable(),
@@ -168,6 +168,14 @@
 					onclick={() => (editing = { sphere: sphere.key, activity: null })}>Add activity</button
 				>
 			</div>
+			{#if PROMPTS[sphere.key]}
+				<div class="field">
+					<span id="prompts-title">What good looks like</span>
+					<ul class="prompts" aria-labelledby="prompts-title">
+						{#each PROMPTS[sphere.key] as prompt (prompt)}<li>{prompt}</li>{/each}
+					</ul>
+				</div>
+			{/if}
 			<div class="field">
 				<span>How is it going?</span>
 				<div class="days" role="group" aria-label="How is it going?">
@@ -291,6 +299,17 @@
 
 	.empty {
 		margin: 0;
+	}
+
+	.prompts {
+		margin: 0;
+		padding-left: 18px;
+		font-size: 15px;
+		color: var(--text);
+	}
+
+	.prompts li + li {
+		margin-top: 4px;
 	}
 
 	.days .score {

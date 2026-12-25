@@ -37,6 +37,9 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 	const next = sheet.getByRole('button', { name: 'Next', exact: true });
 	await expect(sheet.getByText('1 of 8')).toBeVisible();
 	await expect(sheet.getByText('November: 6')).toBeVisible();
+	const prompts = sheet.getByRole('list', { name: 'What good looks like' });
+	await expect(prompts.getByRole('listitem')).toHaveCount(3);
+	await expect(prompts).toContainText('I sleep well');
 	await sheet.getByRole('button', { name: '7, Solid, coasting' }).click();
 	await expect(next).toBeDisabled(); // needs both answers
 	await sheet.getByRole('button', { name: 'About right' }).click();
@@ -49,6 +52,7 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 	await card.click();
 	for (const name of NAMES.slice(1)) {
 		await expect(sheet.getByText(name, { exact: true })).toBeVisible();
+		await expect(prompts).toBeVisible();
 		await sheet.getByRole('button', { name: name === 'Love' ? /^3,/ : /^8,/ }).click();
 		await sheet
 			.getByRole('button', { name: name === 'Love' ? 'Too little' : name === 'Career' ? 'Too much' : 'About right' })
