@@ -268,7 +268,7 @@ h1 {
 	grid-auto-flow: column;
 	grid-auto-columns: 1fr; /* one card (no 8-week data) takes the whole row */
 	gap: 8px;
-	margin-top: 16px;
+	margin-top: 20px; /* a little more than below the cards: under the solid header an equal gap looks smaller */
 }
 .card > span {
 	display: block;
@@ -885,7 +885,7 @@ button.edit-habits {
 	background: var(--tint);
 }
 .week-habits {
-	margin-top: 20px;
+	margin-top: 16px;
 }
 /* The habits and the button that edits them share one card. */
 .habits-card {
