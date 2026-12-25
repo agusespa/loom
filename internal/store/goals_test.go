@@ -2,9 +2,7 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -204,44 +202,5 @@ func TestGoalValidation(t *testing.T) {
 		if _, err := s.CreateGoal(context.Background(), in, date(t, "2026-11-16")); !errors.As(err, &verr) {
 			t.Errorf("%s: want validation error, got %v", name, err)
 		}
-	}
-}
-
-func TestMigrateKeepsNotionGoals(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "loom.db")
-	db, err := sql.Open("sqlite", "file:"+path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// 1795262400000 is 2026-11-21 12:00 UTC, 1798113600000 2026-12-24.
-	if _, err := db.Exec(initialSchema + `
-		INSERT INTO goals (id, list, name, type, priority, progress, due, url, synced_at) VALUES
-			('a', 'short_term', 'Song', 'Outcome', 2, 0, '2027-03-27', 'https://x', 1795262400000),
-			('b', 'perennial', 'Portuguese', NULL, 1, 0.4, NULL, 'https://x', 1795262400000),
-			('c', 'perennial', 'Untracked', NULL, NULL, NULL, '2027-01-01', 'https://x', 1798113600000);
-		PRAGMA user_version = 1;`); err != nil {
-		t.Fatal(err)
-	}
-	_ = db.Close()
-
-	s, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = s.Close() }()
-	goals, err := s.Goals(context.Background())
-	if err != nil || len(goals) != 3 {
-		t.Fatalf("goals: %+v %v", goals, err)
-	}
-	portuguese, song, untracked := goals[0], goals[1], goals[2]
-	if portuguese.Horizon != HorizonPerennial || *portuguese.Priority != "high" ||
-		!slices.Equal(portuguese.History, []ProgressEntry{{"2026-11-21", 0.4}}) {
-		t.Errorf("portuguese: %+v", portuguese)
-	}
-	if song.Horizon != HorizonShortTerm || *song.Due != "2027-03-27" || *song.Progress != 0 || song.ClosedOn != nil || song.Year != 2026 {
-		t.Errorf("song: %+v", song)
-	}
-	if untracked.Progress != nil || untracked.Due != nil || untracked.Year != 2027 {
-		t.Errorf("untracked: %+v", untracked)
 	}
 }

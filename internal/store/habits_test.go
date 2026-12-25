@@ -217,21 +217,49 @@ func TestReorderHabits(t *testing.T) {
 	}
 }
 
-func TestRejectUnrelatedSchemaAtSameVersion(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "other.db")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
+func TestOpenRefusesOtherDatabases(t *testing.T) {
+	for name, setup := range map[string]string{
+		"another app":    "CREATE TABLE habits (name TEXT); PRAGMA user_version = 1",
+		"no version":     "CREATE TABLE habits (name TEXT)",
+		"another schema": schema + "; PRAGMA user_version = 99",
+	} {
+		path := filepath.Join(t.TempDir(), "other.db")
+		db, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(setup); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := Open(path); err == nil {
+			_ = s.Close()
+			t.Errorf("%s: opened", name)
+		}
 	}
-	if _, err := db.Exec("CREATE TABLE habits (name TEXT); PRAGMA user_version = 1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if s, err := Open(path); err == nil {
-		_ = s.Close()
-		t.Fatal("opened incompatible database")
+}
+
+func TestReopenKeepsData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "loom.db")
+	for want := range 2 {
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		habits, err := s.Habits(context.Background(), date(t, "2026-12-20"))
+		if err != nil || len(habits) != want {
+			t.Fatalf("habits: %+v, %v", habits, err)
+		}
+		if want == 0 {
+			if _, err := s.db.Exec("INSERT INTO habits (key, name, position) VALUES ('run', 'Run', 0); INSERT INTO habit_targets VALUES ('run', '2026-12-01', 3)"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

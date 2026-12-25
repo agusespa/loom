@@ -307,7 +307,6 @@ func TestErrors(t *testing.T) {
 		{"POST", "/api/goals", `{"horizon":"someday","name":"G"}`, 400},
 		{"POST", "/api/goals", `{"horizon":"perennial","name":"G","url":"https://x"}`, 400},
 		{"PUT", "/api/goals/99", `{"horizon":"perennial","name":"G"}`, 404},
-		{"PUT", "/api/goals/short_term", `{"goals":[]}`, 404},
 		{"DELETE", "/api/goals/99", "", 404},
 		{"PUT", "/api/spheres/home", `{"score":5,"focus":"right"}`, 404},
 		{"PUT", "/api/spheres/health", `{"focus":"right"}`, 400},

@@ -43,7 +43,8 @@ type Store struct {
 	now func() time.Time // for tests; nil means time.Now
 }
 
-// Open opens (creating if needed) the database at path and applies migrations.
+// Open opens (creating if needed) the database at path and makes sure it
+// has the schema this build works with.
 func Open(path string) (*Store, error) {
 	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
@@ -53,7 +54,7 @@ func Open(path string) (*Store, error) {
 	// Single user, light writes: one connection avoids SQLITE_BUSY.
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
-	if err := s.migrate(); err != nil {
+	if err := s.ensureSchema(); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -90,64 +91,42 @@ func (s *Store) Ready(ctx context.Context) error {
 // another row, such as which target applies to a week, live in Go.
 //
 //go:embed schema.sql
-var initialSchema string
+var schema string
 
-//go:embed goals.sql
-var ownGoals string
+const (
+	applicationID = 0x4c4f4f4d // ASCII LOOM
+	schemaVersion = 1          // same number as user_version in schema.sql
+)
 
-//go:embed spheres.sql
-var sphereCheckIns string
-
-//go:embed activities.sql
-var sphereActivities string
-
-//go:embed visions.sql
-var sphereVisions string
-
-var migrations = []string{initialSchema, ownGoals, sphereCheckIns, sphereActivities, sphereVisions}
-
-func (s *Store) migrate() error {
-	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
-		return err
-	}
-	// Version numbers alone cannot distinguish unrelated database layouts.
-	var id int
+// ensureSchema creates the tables in an empty database, and refuses one that
+// doesn't have this build's schema.
+func (s *Store) ensureSchema() error {
+	var id, version int
 	if err := s.db.QueryRow("PRAGMA application_id").Scan(&id); err != nil {
 		return err
 	}
-	if version == 0 {
-		var occupied bool
-		if err := s.db.QueryRow("SELECT EXISTS (SELECT 1 FROM sqlite_schema)").Scan(&occupied); err != nil {
-			return err
-		}
-		if occupied || id != 0 {
-			return errors.New("refusing to initialize a nonempty database")
-		}
-	} else if id != 0x4c4f4f4d {
-		return errors.New("incompatible database: run scripts/import_loom.py on a backup and use the new database")
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
 	}
-	if version > len(migrations) {
-		return fmt.Errorf("database schema version %d is newer than this build supports (%d)", version, len(migrations))
+	if id == applicationID && version == schemaVersion {
+		return nil
 	}
-	for i := version; i < len(migrations); i++ {
-		tx, err := s.db.Begin()
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(migrations[i]); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("migration %d: %w", i+1, err)
-		}
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
+	var occupied bool
+	if err := s.db.QueryRow("SELECT EXISTS (SELECT 1 FROM sqlite_schema)").Scan(&occupied); err != nil {
+		return err
 	}
-	return nil
+	if occupied || id != 0 || version != 0 {
+		return fmt.Errorf("not a Loom database with schema version %d (application ID %#x, version %d)", schemaVersion, id, version)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(schema); err != nil {
+		return fmt.Errorf("create schema: %w", err)
+	}
+	return tx.Commit()
 }
 
 // ---------- habit days ----------
