@@ -85,7 +85,8 @@ test('keeps a check-in on the server', async ({ page, request }) => {
 	const mind = page.getByRole('button', { name: /^Mind/ });
 	await expect(mind).toContainText('Too little focus');
 	await expect(mind).toContainText('Meditate');
-	await expect(page.getByRole('button', { name: /check-in/ })).toContainText('7 spheres left');
+	// The other specs and browsers may have rated some of the rest.
+	await expect(page.getByRole('button', { name: /check-in/ })).toContainText(/[1-7] spheres? left/);
 });
 
 test('lists what you do for a sphere, with days from a habit', async ({ page, request }) => {
