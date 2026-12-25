@@ -19,11 +19,6 @@
 	let banner = $state<'offline' | 'expired' | { status: number } | null>(null);
 	let loading = $state(true);
 	let editingHabits = $state(false);
-	// The band is two pieces: the header (sticky) and the insight cards (scroll away). One gradient
-	// is sized across both so they read as a single band.
-	let topH = $state(0);
-	let restH = $state(0);
-	const bandH = $derived(topH + restH ? `${topH + restH}px` : null);
 
 	const isCurrent = $derived(!!week && (current === null || week.start === latestStart));
 	const showAdd = $derived(isCurrent && week?.habits.length === 0);
@@ -137,7 +132,7 @@
 <HabitEditor bind:open={editingHabits} startAdding={showAdd} today={week?.today} onchange={load} />
 
 <main>
-	<div class="band band-top" style:--band-h={bandH} bind:offsetHeight={topH}>
+	<div class="band band-top">
 		<header class="top">
 			<div class="top-mid">
 				<div class="week-nav muted small">
@@ -190,11 +185,6 @@
 			{/if}
 		</header>
 	</div>
-	{#if week}
-		<div class="band band-rest" style:--band-h={bandH} bind:offsetHeight={restH}>
-			<InsightCards insights={week.insights} />
-		</div>
-	{/if}
 
 	{#if banner}
 		<div class="banner" role="status">
@@ -228,6 +218,7 @@
 	{/if}
 
 	{#if week}
+		<InsightCards insights={week.insights} />
 		<footer class="muted small">
 			<p>{week.updated_at ? `Updated ${ago(week.updated_at)}` : 'Nothing logged yet'}</p>
 		</footer>

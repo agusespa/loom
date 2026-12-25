@@ -130,13 +130,11 @@ h1 {
 }
 
 /*
- * The colored header band; it runs under the status bar. The header part stays pinned at the top
- * while the insight cards under it scroll away; --band-h (set from the page) stretches one gradient
- * over both parts.
+ * The colored header band; it runs under the status bar. It stays pinned at the top
+ * while the page scrolls.
  */
 .band {
-	background: var(--band) no-repeat;
-	background-size: 100% var(--band-h, 100%);
+	background: var(--band);
 	color: #fff;
 	/* Full bleed: out to the screen edges, content still lined up with the page column. */
 	margin: 0 calc(50% - 50vw);
@@ -148,11 +146,6 @@ h1 {
 	z-index: 15;
 	margin-top: calc(-1 * (env(safe-area-inset-top) + var(--top-gap)));
 	padding-top: calc(env(safe-area-inset-top) + var(--top-gap));
-	background-position: top;
-}
-/* Some of the gap above the cards stays with the header, so it has room below it when pinned. */
-.band-top:has(+ .band-rest) {
-	padding-bottom: 10px;
 }
 /* Every tab but Habits: the title and what goes with it on one line. */
 .band-top.slim {
@@ -165,35 +158,11 @@ h1 {
 	min-width: 0;
 	margin: 0;
 }
-.band-rest .cards {
-	margin-top: 6px;
-}
-.band-rest {
-	display: flow-root; /* keeps the cards' top margin inside, on the gradient */
-	background-position: bottom;
-}
 .band .muted {
 	color: rgba(255, 255, 255, 0.82);
 }
 .band .nav {
 	color: rgba(255, 255, 255, 0.8);
-}
-.band .card {
-	background: rgba(255, 255, 255, 0.18);
-}
-.band .card .v span,
-.band .card .sub {
-	color: rgba(255, 255, 255, 0.82);
-}
-.band .spark polyline {
-	stroke: #fff;
-}
-.band .spark circle,
-.band .spark .now {
-	fill: #fff;
-}
-.band .spark .mid {
-	stroke: rgba(255, 255, 255, 0.5);
 }
 
 .top {
@@ -358,7 +327,10 @@ h1 {
 	content: '';
 	position: absolute;
 	top: 100%;
+	border: 0.5px solid var(--border);
+	border-top: 0;
 	border-radius: 0 0 8px 8px;
+	background: var(--tint);
 	transition:
 		top 0.2s,
 		height 0.2s,
@@ -368,14 +340,14 @@ h1 {
 	left: 6px;
 	right: 6px;
 	height: 4px;
-	background: rgba(255, 255, 255, 0.12); /* each layer further back is dimmer */
+	opacity: 0.8; /* each layer further back is dimmer */
 }
 .cards .card::after {
 	top: calc(100% + 4px);
 	left: 12px;
 	right: 12px;
 	height: 4px;
-	background: rgba(255, 255, 255, 0.07);
+	opacity: 0.5;
 }
 .cards.open .card::before,
 .cards.open .card::after {
@@ -427,17 +399,12 @@ h1 {
 	color: var(--muted);
 }
 .habit-insights tbody tr {
-	border-top: 1px solid var(--faint);
-}
-.band .habit-insights thead th {
-	color: rgba(255, 255, 255, 0.82);
-}
-.band .habit-insights tbody tr {
-	border-top-color: rgba(255, 255, 255, 0.3);
+	border-top: 0.5px solid var(--border);
 }
 .card {
-	background: var(--tint);
-	border-radius: 10px;
+	background: var(--surface);
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius);
 	padding: 9px 10px;
 	min-width: 0;
 }
