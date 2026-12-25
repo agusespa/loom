@@ -3,10 +3,10 @@
 	import { fetchGoals, type Goals, type Horizon } from '#lib/api.ts';
 	import GoalEditor, { type GoalTarget } from '#lib/GoalEditor.svelte';
 	import GoalList from '#lib/GoalList.svelte';
-	import GoalHistory from '#lib/GoalHistory.svelte';
 	import GoalReview from '#lib/GoalReview.svelte';
 	import { dueReview, isOverdue } from '#lib/goals.ts';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
+	import { restoreGoals, saveGoals } from '#lib/savedGoals.ts';
 
 	let data = $state.raw<Goals | null>(null);
 	let banner = $state<'offline' | 'expired' | { status: number } | null>(null);
@@ -27,23 +27,13 @@
 		return `${open.length} open${overdue ? ` · ${overdue} overdue` : ''}`;
 	});
 
-	// The goals as last loaded, shown at launch while load() asks the server for the latest.
-	const SAVED = 'loom:goals';
-	function restore() {
-		try {
-			data = JSON.parse(localStorage.getItem(SAVED) ?? 'null');
-		} catch {
-			localStorage.removeItem(SAVED);
-		}
-	}
-
 	async function load() {
 		const n = ++loads;
 		const res = await fetchGoals();
 		if (n !== loads) return;
 		if (res.kind === 'ok') {
 			data = { goals: res.goals, today: res.today, year: res.year };
-			localStorage.setItem(SAVED, JSON.stringify(data));
+			saveGoals(data);
 			banner = null;
 		} else {
 			banner = res.kind === 'error' ? { status: res.status } : res.kind;
@@ -51,7 +41,7 @@
 	}
 
 	onMount(() => {
-		restore();
+		data = restoreGoals();
 		load();
 		const onVisible = () => document.visibilityState === 'visible' && load();
 		document.addEventListener('visibilitychange', onVisible);
@@ -121,7 +111,5 @@
 				{/if}
 			</section>
 		{/each}
-
-		<GoalHistory goals={data.goals} onedit={(goal) => (target = { goal })} />
 	{/if}
 </main>

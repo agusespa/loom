@@ -173,7 +173,7 @@
 			<p class="review-facts">The review stays on the Goals tab until they have one.</p>
 		{:else}
 			<p class="review-goal">{year} is reviewed</p>
-			<p class="review-facts">You'll find it under History.</p>
+			<p class="review-facts">You'll find it in your Profile.</p>
 		{/if}
 	</form>
 </dialog>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Goal } from './api.ts';
-import { closingYear, dueReview, goalHistory, isOverdue, recentChange, tally, withResult } from './goals.ts';
+import { closingYear, dueReview, goalYear, isOverdue, recentChange, tally, withResult } from './goals.ts';
 
 let id = 0;
 const goal = (g: Partial<Goal>): Goal => ({
@@ -55,17 +55,22 @@ it("closes a goal with a result for this year, or an earlier one that's still du
 	expect(closingYear(closed, '2027-05-01')).toBe(2025);
 });
 
-describe('goalHistory', () => {
-	it('lists each year newest first, achieved goals first', () => {
-		const guitar = goal({
-			results: [2023, 2025, 2026].map((year) => ({ year, outcome: 'missed' as const }))
-		});
-		const robot = goal({ closed_on: '2025-12-31', results: [{ year: 2025, outcome: 'achieved' }] });
-		const history = goalHistory([guitar, robot, goal({})]);
-		expect(history.map((y) => y.year)).toEqual([2026, 2025, 2023]);
-		expect(history[1].goals.map((g) => g.goal)).toEqual([robot, guitar]);
-		expect(tally(history[1].goals)).toBe('1 achieved, 1 missed');
-		expect(history.map((y) => y.goals.at(-1)!.streak)).toEqual([2, 1, 1]);
+describe('goalYear', () => {
+	const guitar = goal({
+		results: [2023, 2025, 2026].map((year) => ({ year, outcome: 'missed' as const }))
+	});
+	const robot = goal({ closed_on: '2025-12-31', results: [{ year: 2025, outcome: 'achieved' }] });
+	const goals = [guitar, robot, goal({})];
+
+	it('lists the goals with a result that year, achieved ones first', () => {
+		const list = goalYear(goals, 2025);
+		expect(list.map((g) => g.goal)).toEqual([robot, guitar]);
+		expect(tally(list)).toBe('1 achieved, 1 missed');
+		expect(goalYear(goals, 2024)).toEqual([]);
+	});
+
+	it('counts the years in a row up to that one', () => {
+		expect([2026, 2025, 2023].map((y) => goalYear(goals, y).at(-1)!.streak)).toEqual([2, 1, 1]);
 	});
 });
 

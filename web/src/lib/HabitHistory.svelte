@@ -1,6 +1,6 @@
 <!--
-	A year of habits, a column a week: adherence over all of them on top, then the days each one was
-	done in its thread color. Every chart shares the same columns, so weeks line up down the card.
+	A year of habits, a column a week: adherence over all of them on top, then a line for each one that
+	opens on tap to the days it was done, in its thread color. Every chart shares the same columns, so weeks line up down the card.
 -->
 <script lang="ts">
 	import type { History } from './api.ts';
@@ -53,6 +53,7 @@
 			<span class="muted small">Adherence <b>{pct(history.adherence)}</b></span>
 		</div>
 		<svg
+			class="chart"
 			viewBox="0 0 {width} {BARS + 12}"
 			role="img"
 			aria-label="Adherence by week in {history.year}: {pct(history.adherence)} overall"
@@ -71,14 +72,16 @@
 	</div>
 
 	{#each history.habits as h, i (h.key)}
-		<div class="habit-year" style:--hc={h.archived ? 'var(--muted)' : `var(--thread-${i % 5})`}>
-			<div class="line">
+		<details class="habit-year" style:--hc={h.archived ? 'var(--muted)' : `var(--thread-${i % 5})`}>
+			<summary class="line">
 				<span class="habit">{h.name}</span>
 				<span class="muted small"
 					>{days(h.days.length)} · {#if h.archived}Archived{:else}<b>{pct(h.adherence)}</b>{/if}</span
 				>
-			</div>
+				<svg class="chev" viewBox="0 0 9 14" aria-hidden="true"><path d="M1.5 1.5 7 7l-5.5 5.5" /></svg>
+			</summary>
 			<svg
+				class="chart"
 				viewBox="0 0 {width} {height}"
 				role="img"
 				aria-label="{h.name} in {history.year}: done on {days(h.days.length)}{h.archived
@@ -89,7 +92,7 @@
 				<path class="on" d={squares(counted(h.since))} />
 				<path class="done" d={squares(h.days.map(slot))} />
 			</svg>
-		</div>
+		</details>
 	{/each}
 </div>
 
@@ -103,6 +106,12 @@
 	.habit-year {
 		padding: 12px 0;
 	}
+	details.habit-year {
+		padding: 0;
+	}
+	details[open] {
+		padding-bottom: 12px;
+	}
 	.habit-year + .habit-year {
 		border-top: 0.5px solid var(--border);
 	}
@@ -114,8 +123,29 @@
 		margin-bottom: 8px;
 		font-variant-numeric: tabular-nums;
 	}
-	.line > :last-child {
+	summary.line {
+		margin: 0;
+		padding: 12px 0;
+		cursor: pointer;
+	}
+	summary::-webkit-details-marker {
+		display: none; /* the chevron stands in for it */
+	}
+	details[open] .line {
+		padding-bottom: 8px;
+	}
+	.line .small {
 		flex: none;
+		margin-left: auto;
+	}
+	.line .chev {
+		flex: none;
+		align-self: center;
+		color: var(--faint);
+		transition: transform 0.16s ease-out;
+	}
+	details[open] .chev {
+		transform: rotate(90deg);
 	}
 	.line b {
 		color: var(--text);
@@ -129,7 +159,7 @@
 		color: var(--hc, inherit);
 		font-weight: 500;
 	}
-	svg {
+	.chart {
 		display: block;
 		width: 100%;
 	}

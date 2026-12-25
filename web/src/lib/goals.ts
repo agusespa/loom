@@ -34,28 +34,18 @@ export interface YearGoal {
 	streak: number;
 }
 
-export interface GoalYear {
-	year: number;
-	/** Achieved first, missed last. */
-	goals: YearGoal[];
-}
-
-/** How the goals went, year by year, newest first. */
-export function goalHistory(goals: Goal[]): GoalYear[] {
-	const years = new Map<number, YearGoal[]>();
+/** How the goals went in a year: achieved first, missed last. */
+export function goalYear(goals: Goal[], year: number): YearGoal[] {
+	const list: YearGoal[] = [];
 	for (const goal of goals) {
-		let streak = 0;
-		goal.results.forEach(({ year, outcome }, i) => {
-			streak = goal.results[i - 1]?.year === year - 1 ? streak + 1 : 1;
-			years.set(year, [...(years.get(year) ?? []), { goal, outcome, streak }]);
-		});
+		const outcomeIn = new Map(goal.results.map((r) => [r.year, r.outcome]));
+		const outcome = outcomeIn.get(year);
+		if (!outcome) continue;
+		let streak = 1;
+		while (outcomeIn.has(year - streak)) streak++;
+		list.push({ goal, outcome, streak });
 	}
-	return [...years]
-		.sort(([a], [b]) => b - a)
-		.map(([year, list]) => ({
-			year,
-			goals: list.sort((a, b) => OUTCOMES.indexOf(a.outcome) - OUTCOMES.indexOf(b.outcome))
-		}));
+	return list.sort((a, b) => OUTCOMES.indexOf(a.outcome) - OUTCOMES.indexOf(b.outcome));
 }
 
 /** How goals went, e.g. "2 achieved, 4 missed". */

@@ -423,6 +423,19 @@ button.card .chev {
 	font-size: 19px;
 	letter-spacing: -0.01em;
 }
+/* A label for part of a section, under its heading. */
+.sec.sub {
+	margin: 20px 0 8px;
+}
+.sec + section > .sec.sub {
+	margin-top: 0;
+}
+.sec.sub > span:first-child {
+	color: var(--muted);
+	font-weight: 600;
+	font-size: 15px;
+	letter-spacing: 0;
+}
 
 .grid {
 	background: var(--surface);
@@ -757,45 +770,23 @@ button.card .chev {
 	color: var(--muted);
 }
 .goal-year {
-	padding: 0 12px;
+	padding: 12px 12px 0;
 	background: var(--surface);
 	border: 0.5px solid var(--border);
 	border-radius: var(--radius);
 }
-.goal-year + .goal-year {
-	margin-top: 8px;
-}
-.goal-year summary {
-	display: block; /* no marker: the chevron stands in for it */
-	padding: 12px 0;
-	cursor: pointer;
-}
-.goal-year summary::-webkit-details-marker {
-	display: none;
-}
-.goal-year .year-top {
+.year-top {
 	display: flex;
 	align-items: baseline;
-	gap: 10px;
-}
-.goal-year b {
-	font-size: 17px;
-	font-variant-numeric: tabular-nums;
-}
-.goal-year .year-top .chev {
-	align-self: center;
-	margin-left: auto;
-	color: var(--faint);
-	transition: transform 0.16s ease-out;
-}
-.goal-year[open] .chev {
-	transform: rotate(90deg);
+	justify-content: space-between;
+	gap: 12px;
+	font-weight: 500;
 }
 /* One block per goal, colored by how it ended. */
 .year-strip {
 	display: flex;
 	gap: 3px;
-	margin-top: 10px;
+	margin: 10px 0 12px;
 }
 .year-strip span {
 	flex: 1;

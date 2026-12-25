@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const section = (page: Page, name: string) => page.getByRole('region', { name });
+const section = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 
 // The specs share one server, so start each one without goals.
 test.beforeEach(async ({ request }) => {
@@ -38,20 +38,24 @@ test('adds a goal, tracks its progress, closes and deletes it', async ({ page })
 	await edit.getByRole('button', { name: 'Save' }).click();
 	await expect(goal).toContainText('60%');
 
-	// Closing it moves it to this year's history, with its result.
+	// Closing it moves it to this year's history in the profile, with its result.
 	await goal.click();
 	await edit.getByRole('button', { name: 'Achieved' }).click();
 	await edit.getByRole('button', { name: 'Save' }).click();
 	await expect(short.getByText('No goals yet.')).toBeVisible();
-	const history = section(page, 'History');
-	await history.getByText('1 achieved').click();
+	await page.getByRole('link', { name: 'Profile' }).click();
+	const history = section(page, 'Goals');
+	await expect(history).toContainText('1 achieved');
 	const closed = history.getByRole('button', { name: /Bench 100 kg/ });
 	await expect(closed).toContainText('Achieved');
 
-	// Reopened, it's back with its progress.
+	// Reopened, it's back in Goals with its progress.
 	await closed.click();
 	await edit.getByRole('button', { name: 'Open', exact: true }).click();
 	await edit.getByRole('button', { name: 'Save' }).click();
+	await expect(edit).toBeHidden();
+	await expect(history).toContainText('No goal results');
+	await page.getByRole('link', { name: 'Goals' }).click();
 	await expect(goal).toContainText('60%');
 
 	await goal.click();
@@ -61,7 +65,7 @@ test('adds a goal, tracks its progress, closes and deletes it', async ({ page })
 	await expect(short.getByText('No goals yet.')).toBeVisible();
 });
 
-test('shows how each year went under History', async ({ page, request }) => {
+test('shows how each year went in the profile', async ({ page, request }) => {
 	const { today } = await (await request.get('/api/goals')).json();
 	const year = Number(today.slice(0, 4));
 	const missed = (y: number) => ({ year: y, outcome: 'missed' });
@@ -79,17 +83,23 @@ test('shows how each year went under History', async ({ page, request }) => {
 		expect(res.ok()).toBe(true);
 	}
 	await page.goto('/goals');
-	// The one that carried on is still in the list above.
+	// The one that carried on is still in the list, and past years are left to the profile.
 	await expect(section(page, 'Short-term goals').getByText('Learn to juggle')).toBeVisible();
+	await expect(page.getByText('Build a robot')).toHaveCount(0);
 
-	const last = section(page, 'History')
-		.getByRole('group')
-		.filter({ hasText: `${year - 1}` });
-	await expect(last).toContainText('1 achieved, 1 missed');
-	await expect(last.getByText('Build a robot')).toBeHidden();
-	await last.getByText(`${year - 1}`).click();
-	await expect(last.getByText('Build a robot')).toBeVisible();
-	await expect(last.getByRole('button', { name: /juggle/ })).toContainText('2nd year in a row');
+	await page.getByRole('link', { name: 'Profile' }).click();
+	const history = section(page, 'Goals');
+	const back = page.getByRole('button', { name: 'Previous year' });
+	await expect(history).toContainText(`No goal results for ${year}.`);
+	await back.click();
+	await expect(history).toContainText('1 achieved, 1 missed');
+	await expect(history.getByRole('button', { name: /robot/ })).toContainText('Achieved');
+	await expect(history.getByRole('button', { name: /juggle/ })).toContainText('2nd year in a row');
+	// The years go back to the first with a result, even without habits.
+	await back.click();
+	await expect(history).toContainText('1 missed');
+	await expect(history.getByText('Build a robot')).toHaveCount(0);
+	await expect(back).toBeDisabled();
 });
 
 // The review depends on the date, so this one runs on a made-up server. In WebKit, requests from a

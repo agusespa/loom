@@ -1,19 +1,36 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fetchHistory, type History } from '#lib/api.ts';
+	import { fetchGoals, fetchHistory, type Goals, type History } from '#lib/api.ts';
 	import { isoYear } from '#lib/dates.ts';
+	import GoalEditor, { type GoalTarget } from '#lib/GoalEditor.svelte';
+	import GoalHistory from '#lib/GoalHistory.svelte';
 	import HabitHistory from '#lib/HabitHistory.svelte';
 	import PullToRefresh from '#lib/PullToRefresh.svelte';
+	import { restoreGoals, saveGoals } from '#lib/savedGoals.ts';
 
 	let history = $state.raw<History | null>(null);
 	let year = $state<number | null>(null); // the year asked for, null = this year
 	let thisYear = $state<number | null>(null); // from the server
-	let banner = $state<'offline' | 'expired' | { status: number } | null>(null);
-	let loads = 0; // only the newest load is applied
+	let goals = $state.raw<Goals | null>(null);
+	let target = $state.raw<GoalTarget | null>(null);
 
-	const firstYear = $derived(history?.since ? isoYear(history.since) : null);
+	type Banner = 'offline' | 'expired' | { status: number } | null;
+	let historyBanner = $state<Banner>(null);
+	let goalsBanner = $state<Banner>(null);
+	const banner = $derived(historyBanner ?? goalsBanner);
 
-	// This year as last loaded, shown at launch while load() asks the server for the latest.
+	// Only the newest load of each is applied.
+	let historyLoads = 0;
+	let goalLoads = 0;
+
+	/** The first year with habits or goal results; null when there are none. */
+	const firstYear = $derived.by(() => {
+		const years = goals?.goals.flatMap((g) => g.results.map((r) => r.year)) ?? [];
+		if (history?.since) years.push(isoYear(history.since));
+		return years.length ? Math.min(...years) : null;
+	});
+
+	// This year as last loaded, shown at launch while loadHistory() asks the server for the latest.
 	const SAVED = 'loom:history';
 	function restore() {
 		try {
@@ -24,34 +41,50 @@
 		}
 	}
 
-	async function load() {
-		const n = ++loads;
+	async function loadHistory() {
+		const n = ++historyLoads;
 		const asked = year;
 		const res = await fetchHistory(asked);
-		if (n !== loads) return;
+		if (n !== historyLoads) return;
 		if (res.kind === 'ok') {
 			history = res.history;
 			if (asked === null) {
 				thisYear = history.year;
 				localStorage.setItem(SAVED, JSON.stringify(history));
 			}
-			banner = null;
+			historyBanner = null;
 		} else {
 			// Stay on the year shown, so the arrows go on from there.
 			if (history) year = history.year === thisYear ? null : history.year;
-			banner = res.kind === 'error' ? { status: res.status } : res.kind;
+			historyBanner = res.kind === 'error' ? { status: res.status } : res.kind;
 		}
 	}
+
+	async function loadGoals() {
+		const n = ++goalLoads;
+		const res = await fetchGoals();
+		if (n !== goalLoads) return;
+		if (res.kind === 'ok') {
+			goals = { goals: res.goals, today: res.today, year: res.year };
+			saveGoals(goals);
+			goalsBanner = null;
+		} else {
+			goalsBanner = res.kind === 'error' ? { status: res.status } : res.kind;
+		}
+	}
+
+	const load = () => Promise.all([loadHistory(), loadGoals()]);
 
 	function go(by: number) {
 		if (!history) return;
 		const next = history.year + by;
 		year = next === thisYear ? null : next;
-		load();
+		loadHistory();
 	}
 
 	onMount(() => {
 		restore();
+		goals = restoreGoals();
 		load();
 		const onVisible = () => document.visibilityState === 'visible' && load();
 		document.addEventListener('visibilitychange', onVisible);
@@ -60,6 +93,9 @@
 </script>
 
 <PullToRefresh onrefresh={load} />
+{#if goals}
+	<GoalEditor bind:target today={goals.today} onchange={loadGoals} />
+{/if}
 
 <main>
 	<div class="band band-top slim">
@@ -112,10 +148,19 @@
 					>
 				</div>
 			</div>
-			{#if history.habits.length}
-				<HabitHistory {history} />
-			{:else}
-				<div class="empty-list">No habits this year.</div>
+			<section aria-label="Habits">
+				<div class="sec sub">
+					<span>Habits</span>
+				</div>
+				{#if history.habits.length}
+					<HabitHistory {history} />
+				{:else}
+					<div class="empty-list">No habits this year.</div>
+				{/if}
+			</section>
+
+			{#if goals}
+				<GoalHistory goals={goals.goals} year={history.year} onedit={(goal) => (target = { goal })} />
 			{/if}
 		</section>
 	{/if}
@@ -125,11 +170,16 @@
 	.year-nav {
 		display: flex;
 		align-items: center;
-		font-size: 14px;
+		align-self: center;
+		font-size: 17px;
 		font-variant-numeric: tabular-nums;
 	}
 	.year-nav .nav {
 		padding: 12px;
+	}
+	.year-nav .chev {
+		width: 11px;
+		height: 17px;
 	}
 	/* Dimmed rather than hidden, so the year keeps its place against the edge of the card. */
 	.year-nav .nav:disabled {
