@@ -887,32 +887,60 @@ button.edit-habits {
 .week-habits {
 	margin-top: 20px;
 }
-/* Editing is occasional, so it stays quiet, under the list. */
-.edit-list {
+/* The habits and the button that edits them share one card. */
+.habits-card {
+	background: var(--surface);
+	border: 0.5px solid var(--border);
+	border-radius: var(--radius);
+}
+.habits-card .grid {
+	border: 0;
+	background: none;
+}
+.habits-card .empty-list {
+	padding: 16px 12px 10px;
+}
+/* Editing is occasional, so it's a small pill in the card's corner. */
+.card-action {
+	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	min-height: 44px;
-	margin: 8px auto 0;
-	padding: 0 14px;
+	gap: 5px;
+	height: 30px;
+	margin: 2px 12px 12px auto;
+	padding: 0 12px 0 10px;
 	border: 0;
-	border-radius: 10px;
-	background: none;
+	border-radius: 15px;
+	background: var(--tint);
 	color: var(--muted);
 	font: inherit;
-	font-size: 14px;
+	font-size: 13px;
+	font-weight: 500;
 	cursor: pointer;
 }
-.edit-list svg {
-	width: 16px;
-	height: 16px;
+.card-action::after {
+	content: '';
+	position: absolute;
+	inset: -7px; /* a 44px tap target */
 }
-.edit-list:hover,
-.edit-list:focus-visible {
+.card-action svg {
+	width: 14px;
+	height: 14px;
+}
+/* Only with a mouse: on a phone the hover color would stick after a tap. */
+@media (hover: hover) {
+	.card-action:hover {
+		color: var(--text);
+	}
+}
+.card-action:focus-visible {
 	color: var(--text);
+	outline: 2px solid var(--tab-current);
+	outline-offset: 2px;
 }
-.edit-list:active {
-	background: var(--tint);
+.card-action:active {
+	background: color-mix(in srgb, var(--text) 12%, var(--tint));
+	color: var(--text);
 }
 .add-habit {
 	width: 100%;

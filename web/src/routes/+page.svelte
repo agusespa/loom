@@ -203,17 +203,24 @@
 		<InsightCards insights={week.insights} />
 		<SwipeNav canPrev={!!week} canNext={!!week && !isCurrent} onswipe={go}>
 			<section class="week-habits">
-				{#if week.habits.length}
-					<HabitGrid habits={week.habits} today={week.today} {isCurrent} onedit={edit} />
-				{:else if showAdd}
+				{#if showAdd}
 					<button type="button" class="add-habit" onclick={() => (editingHabits = true)}>+ Add habit</button>
 				{:else}
-					<div class="empty-list">No habits this week.</div>
-				{/if}
-				{#if !showAdd}
-					<button type="button" class="edit-list" onclick={() => (editingHabits = true)}>
-						<Pencil />Edit habits
-					</button>
+					<div class="habits-card">
+						{#if week.habits.length}
+							<HabitGrid habits={week.habits} today={week.today} {isCurrent} onedit={edit} />
+						{:else}
+							<div class="empty-list">No habits this week.</div>
+						{/if}
+						<button
+							type="button"
+							class="card-action"
+							aria-haspopup="dialog"
+							onclick={() => (editingHabits = true)}
+						>
+							<Pencil />Edit habits
+						</button>
+					</div>
 				{/if}
 			</section>
 		</SwipeNav>
