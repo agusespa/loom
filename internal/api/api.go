@@ -60,6 +60,8 @@ func New(s *store.Store, static fs.FS, clock Clock) http.Handler {
 	mux.Handle("POST /api/goals", createGoalHandler(s, clock))
 	mux.Handle("PUT /api/goals/{id}", updateGoalHandler(s, clock))
 	mux.Handle("DELETE /api/goals/{id}", deleteGoalHandler(s))
+	mux.Handle("GET /api/spheres", spheresHandler(s, clock))
+	mux.Handle("PUT /api/spheres/{key}", putCheckInHandler(s, clock))
 	mux.Handle("/mcp", newMCPHandler(s, clock))
 	mux.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -376,6 +378,36 @@ func goalID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
+// GET /api/spheres lists every sphere of life with its monthly check-ins.
+func spheresHandler(s *store.Store, clock Clock) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		spheres, err := s.Spheres(r.Context())
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"spheres": spheres, "today": clock.Today().Format(time.DateOnly)})
+	}
+}
+
+// PUT /api/spheres/{key} {"score": 7, "focus": "too_little", "improve": "Sleep earlier"}
+// is the sphere's check-in for this month, replacing the one it has. focus is
+// too_little, right or too_much.
+func putCheckInHandler(s *store.Store, clock Clock) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in store.CheckInInput
+		if !decode(w, r, &in) {
+			return
+		}
+		c, err := s.PutCheckIn(r.Context(), r.PathValue("key"), in, clock.Today())
+		if err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, c)
+	}
+}
+
 // ---------- helpers ----------
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -397,6 +429,8 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		jsonError(w, http.StatusNotFound, "unknown habit")
 	case errors.Is(err, store.ErrGoalNotFound):
 		jsonError(w, http.StatusNotFound, "unknown goal")
+	case errors.Is(err, store.ErrSphereNotFound):
+		jsonError(w, http.StatusNotFound, "unknown sphere")
 	default:
 		serverError(w, err)
 	}

@@ -1,4 +1,5 @@
-// Package store keeps habits, their days and goals in SQLite.
+// Package store keeps habits, their days, goals and monthly check-ins on the
+// spheres of life in SQLite.
 //
 // Habits and goals are managed in the app. Each habit is done on some days of
 // the week toward a weekly target; days can be planned ahead, by hand or from
@@ -94,7 +95,10 @@ var initialSchema string
 //go:embed goals.sql
 var ownGoals string
 
-var migrations = []string{initialSchema, ownGoals}
+//go:embed spheres.sql
+var sphereCheckIns string
+
+var migrations = []string{initialSchema, ownGoals, sphereCheckIns}
 
 func (s *Store) migrate() error {
 	var version int

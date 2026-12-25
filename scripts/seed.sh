@@ -62,4 +62,17 @@ if curl -fsS "$BASE/api/goals" | grep -q '"goals":\[\]'; then
   goal '{"horizon":"perennial","name":"Train four times a week","priority":"high","progress":0.75}'
   goal '{"horizon":"perennial","name":"Write every day","priority":"mid","progress":0.5}'
 fi
+
+# This month's check-in, unless there is one.
+if ! curl -fsS "$BASE/api/spheres" | grep -q '"score"'; then
+  sphere() { put "/api/spheres/$1" "{\"score\":$2,\"focus\":\"$3\",\"improve\":\"${4:-}\"}"; }
+  sphere health 7 right 'Stretch after training'
+  sphere mind 5 right
+  sphere career 8 too_much 'Stop working at six'
+  sphere finances 6 right
+  sphere creativity 5 right 'Practice the piano before dinner'
+  sphere love 6 right
+  sphere family 4 too_little 'Call every Sunday'
+  sphere friends 5 too_little
+fi
 echo "seeded $BASE"

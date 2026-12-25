@@ -1,0 +1,110 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// ErrSphereNotFound means there is no such sphere.
+var ErrSphereNotFound = errors.New("sphere not found")
+
+// How much focus a sphere got.
+const (
+	FocusTooLittle = "too_little"
+	FocusRight     = "right"
+	FocusTooMuch   = "too_much"
+)
+
+const maxImprove = 200
+
+// Sphere is a part of life, rated in a check-in once a month.
+type Sphere struct {
+	Key      string    `json:"key"`
+	Name     string    `json:"name"`
+	About    string    `json:"about"`     // what it covers
+	CheckIns []CheckIn `json:"check_ins"` // oldest first, one a month at most
+}
+
+// CheckIn is how a sphere was going in one month.
+type CheckIn struct {
+	Date    string `json:"date"`    // the day it was last set
+	Score   int    `json:"score"`   // 1-10
+	Focus   string `json:"focus"`   // too_little, right or too_much
+	Improve string `json:"improve"` // what would improve it most; may be empty
+}
+
+// CheckInInput is a check-in as the app sends it.
+type CheckInInput struct {
+	Score   int    `json:"score"`
+	Focus   string `json:"focus"`
+	Improve string `json:"improve"`
+}
+
+// The spheres are fixed, in the order the app shows them. Adding one is safe:
+// its history starts then. A key can't change once it has check-ins. The
+// app's colors and icons for them are in web/src/lib/spheres.ts.
+var spheres = []Sphere{
+	{Key: "health", Name: "Health", About: "Body, sleep, food and exercise"},
+	{Key: "mind", Name: "Mind", About: "Emotions, habits of thought, meditation and purpose"},
+	{Key: "career", Name: "Career", About: "Work, learning and languages"},
+	{Key: "finances", Name: "Finances", About: "Savings, investments and security"},
+	{Key: "creativity", Name: "Creativity", About: "Writing, music and visual arts"},
+	{Key: "love", Name: "Love", About: "Romantic relationship"},
+	{Key: "family", Name: "Family", About: "Parents and siblings"},
+	{Key: "friends", Name: "Friends and fun", About: "Friends, community, going out and trips"},
+}
+
+// Spheres returns every sphere with its check-ins.
+func (s *Store) Spheres(ctx context.Context) ([]Sphere, error) {
+	list := slices.Clone(spheres)
+	index := map[string]int{}
+	for i := range list {
+		list[i].CheckIns = []CheckIn{}
+		index[list[i].Key] = i
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT sphere, date, score, focus, improve FROM sphere_check_ins ORDER BY date")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var key string
+		var c CheckIn
+		if err := rows.Scan(&key, &c.Date, &c.Score, &c.Focus, &c.Improve); err != nil {
+			return nil, err
+		}
+		if i, ok := index[key]; ok {
+			list[i].CheckIns = append(list[i].CheckIns, c)
+		}
+	}
+	return list, rows.Err()
+}
+
+// PutCheckIn records how a sphere is going this month, replacing the month's
+// earlier check-in if it has one. today is the current tracker day.
+func (s *Store) PutCheckIn(ctx context.Context, sphere string, in CheckInInput, today time.Time) (CheckIn, error) {
+	if !slices.ContainsFunc(spheres, func(sp Sphere) bool { return sp.Key == sphere }) {
+		return CheckIn{}, ErrSphereNotFound
+	}
+	if in.Score < 1 || in.Score > 10 {
+		return CheckIn{}, invalid("score must be 1-10")
+	}
+	if !slices.Contains([]string{FocusTooLittle, FocusRight, FocusTooMuch}, in.Focus) {
+		return CheckIn{}, invalid("focus must be too_little, right or too_much")
+	}
+	in.Improve = strings.TrimSpace(in.Improve)
+	if utf8.RuneCountInString(in.Improve) > maxImprove {
+		return CheckIn{}, invalid("improve must be at most %d characters", maxImprove)
+	}
+	c := CheckIn{Date: today.Format(time.DateOnly), Score: in.Score, Focus: in.Focus, Improve: in.Improve}
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO sphere_check_ins (sphere, date, score, focus, improve) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (sphere, substr(date, 1, 7)) DO UPDATE SET
+			date = excluded.date, score = excluded.score, focus = excluded.focus, improve = excluded.improve`,
+		sphere, c.Date, c.Score, c.Focus, c.Improve)
+	return c, err
+}

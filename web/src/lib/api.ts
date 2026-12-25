@@ -98,6 +98,35 @@ export interface Goals {
 	year: number;
 }
 
+/** How much focus a sphere got, by your own judgement. */
+export type Focus = 'too_little' | 'right' | 'too_much';
+
+/** How a sphere was going in one month. */
+export interface CheckIn {
+	/** The day it was last set. */
+	date: string;
+	/** 1-10 */
+	score: number;
+	focus: Focus;
+	/** What would improve it most; may be empty. */
+	improve: string;
+}
+
+/** A part of life, rated once a month. The list is fixed; see internal/store/spheres.go. */
+export interface Sphere {
+	key: string;
+	name: string;
+	/** What it covers. */
+	about: string;
+	/** Oldest first, one a month at most. */
+	check_ins: CheckIn[];
+}
+
+export interface Spheres {
+	spheres: Sphere[];
+	today: string;
+}
+
 export interface Streak {
 	habit: string;
 	name: string;
@@ -291,4 +320,19 @@ export function updateGoal(id: number, goal: GoalInput): Promise<SaveResult> {
 /** Removes the goal with its results and progress history. */
 export function deleteGoal(id: number): Promise<SaveResult> {
 	return send('DELETE', `/api/goals/${id}`);
+}
+
+export type SpheresResult = ({ kind: 'ok' } & Spheres) | Failure | { kind: 'error'; status: number };
+
+export async function fetchSpheres(): Promise<SpheresResult> {
+	const res = await request('/api/spheres');
+	if (!(res instanceof Response)) return res;
+	if (!res.ok) return { kind: 'error', status: res.status };
+	const { spheres, today } = await res.json();
+	return { kind: 'ok', spheres, today };
+}
+
+/** Rate a sphere for this month, replacing the month's earlier check-in. */
+export function putCheckIn(key: string, checkIn: Omit<CheckIn, 'date'>): Promise<SaveResult> {
+	return send('PUT', `/api/spheres/${key}`, checkIn);
 }

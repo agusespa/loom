@@ -262,6 +262,12 @@ func TestSchemaConstraints(t *testing.T) {
 		`INSERT INTO goal_progress VALUES (1, '2026-11-16', 92)`,
 		`INSERT INTO goal_progress VALUES (1, '16/11/2026', 0.5)`,
 		`INSERT INTO goal_progress VALUES (99, '2026-11-16', 0.5)`,
+		`INSERT INTO sphere_check_ins VALUES ('Health', '2026-11-16', 5, 'right', '')`,
+		`INSERT INTO sphere_check_ins VALUES ('health', '16/11/2026', 5, 'right', '')`,
+		`INSERT INTO sphere_check_ins VALUES ('health', '2026-11-16', 11, 'right', '')`,
+		`INSERT INTO sphere_check_ins VALUES ('health', '2026-11-16', 5, 'enough', '')`,
+		`INSERT INTO sphere_check_ins VALUES ('health', '2026-11-16', 5, 'right', printf('%201s', ''))`,
+		`INSERT INTO sphere_check_ins VALUES ('health', '2026-11-16', 5, 'right', ''), ('health', '2026-11-30', 5, 'right', '')`,
 	} {
 		if _, err := s.db.Exec(q); err == nil {
 			t.Errorf("accepted: %s", q)

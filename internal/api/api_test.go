@@ -168,6 +168,24 @@ func TestGoalCRUD(t *testing.T) {
 	}
 }
 
+func TestSphereCheckIn(t *testing.T) {
+	h := newServer(t, "2026-12-01 02:00") // still 30 November's tracker day
+	rec := do(t, h, "PUT", "/api/spheres/health", `{"score":7,"focus":"too_little","improve":"Sleep earlier"}`)
+	if rec.Code != 200 {
+		t.Fatalf("check in: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(t, h, "GET", "/api/spheres", "")
+	for _, want := range []string{
+		`{"key":"health","name":"Health","about":"Body, sleep, food and exercise","check_ins":[{"date":"2026-11-30","score":7,"focus":"too_little","improve":"Sleep earlier"}]}`,
+		`"check_ins":[]`,
+		`"today":"2026-11-30"`,
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("list: want %s in %s", want, rec.Body)
+		}
+	}
+}
+
 func TestConditionalDayWrites(t *testing.T) {
 	h := newServer(t, "2026-11-21 12:00")
 	write := func(method, url, body string) (applied bool, status *string) {
@@ -271,6 +289,9 @@ func TestErrors(t *testing.T) {
 		{"PUT", "/api/goals/99", `{"horizon":"perennial","name":"G"}`, 404},
 		{"PUT", "/api/goals/short_term", `{"goals":[]}`, 404},
 		{"DELETE", "/api/goals/99", "", 404},
+		{"PUT", "/api/spheres/home", `{"score":5,"focus":"right"}`, 404},
+		{"PUT", "/api/spheres/health", `{"focus":"right"}`, 400},
+		{"PUT", "/api/spheres/health", `{"score":5,"focus":"right","date":"2026-10-01"}`, 400},
 		{"GET", "/api/week?start=2026-11-17", "", 400},
 		{"GET", "/api/nope", "", 404},
 	} {
