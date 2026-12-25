@@ -13,8 +13,8 @@
 	const change = $derived(delta(insights.adherence, insights.prev_adherence));
 
 	// Sparkline: one point per week, gaps where a week had nothing to count.
-	const W = 72;
-	const H = 18;
+	const W = 120;
+	const H = 20;
 	const points = $derived(
 		insights.trend.map((a, i) =>
 			a === null ? null : { x: (i / (insights.trend.length - 1)) * W, y: 2 + (1 - a) * (H - 4) }
@@ -51,7 +51,7 @@
 
 <div class="cards">
 	<button type="button" class="card" aria-haspopup="dialog" onclick={() => dialog && openSheet(dialog)}>
-		<span class="muted small">Longest streak</span>
+		<span class="muted">Longest streak</span>
 		<svg class="chev" viewBox="0 0 9 14" aria-hidden="true"><path d="M1.5 1.5 7 7l-5.5 5.5" /></svg>
 		{#if streak}
 			<span class="v">{streak.count}<span class="unit">{unit(streak.count, streak.unit)}</span></span>
@@ -64,16 +64,9 @@
 
 	{#if insights.adherence !== null}
 		<div class="card">
-			<span class="muted small">8 weeks</span>
+			<span class="muted">Last 8 weeks</span>
 			<span class="v">{pct(insights.adherence)}{@render trend(change, insights.prev_adherence)}</span>
-			<svg
-				class="spark"
-				viewBox="0 0 {W} {H}"
-				width={W}
-				height={H}
-				role="img"
-				aria-label="Adherence over the last 8 weeks"
-			>
+			<svg class="spark" viewBox="0 0 {W} {H}" role="img" aria-label="Adherence over the last 8 weeks">
 				<line x1="0" x2={W} y1={H / 2} y2={H / 2} class="mid" />
 				{#each segments as seg, i (i)}
 					{#if seg.length > 1}
