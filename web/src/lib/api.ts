@@ -112,23 +112,6 @@ export interface CheckIn {
 	improve: string;
 }
 
-/** How much of an activity was done. */
-export type Amount = 'none' | 'little' | 'regular';
-
-/** Something you do for a sphere. */
-export interface Activity {
-	id: number;
-	name: string;
-	/** The key of the habit that tracks it; null when each check-in asks how much was done. */
-	habit: string | null;
-	/** How many of the last 30 days its habit was done; null without one. */
-	days: number | null;
-	/** Oldest first, one a month at most. */
-	answers: { date: string; amount: Amount }[];
-}
-
-export type ActivityInput = Pick<Activity, 'name' | 'habit'>;
-
 /** One statement of the life you want in a sphere. */
 export interface Vision {
 	id: number;
@@ -145,8 +128,6 @@ export interface Sphere {
 	visions: Vision[];
 	/** Oldest first, one a month at most. */
 	check_ins: CheckIn[];
-	/** In the order they were added. */
-	activities: Activity[];
 }
 
 export interface Spheres {
@@ -359,8 +340,8 @@ export async function fetchSpheres(): Promise<SpheresResult> {
 	return { kind: 'ok', spheres, today };
 }
 
-/** A check-in to save. Activities left out keep the answer they have. */
-export type CheckInInput = Omit<CheckIn, 'date'> & { activities: { id: number; amount: Amount }[] };
+/** A check-in to save. */
+export type CheckInInput = Omit<CheckIn, 'date'>;
 
 /** Rate a sphere for this month, replacing the month's earlier check-in. */
 export function putCheckIn(key: string, checkIn: CheckInInput): Promise<SaveResult> {
@@ -378,17 +359,4 @@ export function updateVision(id: number, text: string): Promise<SaveResult> {
 
 export function deleteVision(id: number): Promise<SaveResult> {
 	return send('DELETE', `/api/visions/${id}`);
-}
-
-export function createActivity(sphere: string, activity: ActivityInput): Promise<SaveResult> {
-	return send('POST', `/api/spheres/${sphere}/activities`, activity);
-}
-
-export function updateActivity(id: number, activity: ActivityInput): Promise<SaveResult> {
-	return send('PUT', `/api/activities/${id}`, activity);
-}
-
-/** Removes the activity with its answers; its habit stays. */
-export function deleteActivity(id: number): Promise<SaveResult> {
-	return send('DELETE', `/api/activities/${id}`);
 }

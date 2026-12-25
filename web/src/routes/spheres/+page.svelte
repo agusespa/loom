@@ -29,7 +29,7 @@
 	});
 
 	// The spheres as last loaded, shown at launch while load() asks the server for the latest.
-	const SAVED = 'loom:spheres-v2'; // the first version had no activities
+	const SAVED = 'loom:spheres-v2';
 	function restore() {
 		try {
 			data = JSON.parse(localStorage.getItem(SAVED) ?? 'null');

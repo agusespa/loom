@@ -1,10 +1,8 @@
-<!-- The monthly check-in: for each sphere in turn, the visions for it, how much you did of its activities, a score, whether it had enough focus and what would improve it. -->
+<!-- The monthly check-in: for each sphere in turn, the visions for it, a score, whether it had enough focus and what would improve it. -->
 <script lang="ts">
-	import AddButton from './AddButton.svelte';
-	import ActivityEditor, { type ActivityTarget } from './ActivityEditor.svelte';
-	import { failureText, putCheckIn, type Amount, type Focus, type Sphere } from './api.ts';
+	import { failureText, putCheckIn, type Focus, type Sphere } from './api.ts';
 	import { fmt } from './dates.ts';
-	import { AMOUNTS, FOCUS, latest, look, ofEarlier, ofMonth, PROMPTS, SCALE } from './spheres.ts';
+	import { FOCUS, latest, look, ofEarlier, ofMonth, PROMPTS, SCALE } from './spheres.ts';
 
 	let {
 		target = $bindable(),
@@ -16,7 +14,7 @@
 		target: string[] | null;
 		spheres: Sphere[];
 		today: string;
-		/** Called after each saved sphere or activity, so they can be loaded again. */
+		/** Called after each saved sphere, so they can be loaded again. */
 		onchange: () => Promise<unknown>;
 	} = $props();
 
@@ -27,9 +25,6 @@
 	let score = $state<number | null>(null);
 	let focus = $state<Focus | null>(null);
 	let improve = $state('');
-	/** How much was done of each activity, by id. */
-	let amounts = $state<Record<number, Amount>>({});
-	let editing = $state.raw<ActivityTarget | null>(null);
 
 	const find = (key: string | undefined) => spheres.find((s) => s.key === key);
 	const sphere = $derived(find(target?.[index]));
@@ -54,12 +49,6 @@
 		score = now?.score ?? null;
 		focus = now?.focus ?? null;
 		improve = latest(s)?.improve ?? '';
-		amounts = Object.fromEntries(
-			s.activities.flatMap((a) => {
-				const answer = ofMonth(a.answers, today);
-				return answer ? [[a.id, answer.amount]] : [];
-			})
-		);
 		error = null;
 		if (dialog) dialog.scrollTop = 0;
 	}
@@ -72,10 +61,7 @@
 		const res = await putCheckIn(sphere.key, {
 			score,
 			focus,
-			improve: improve.trim(),
-			activities: sphere.activities.flatMap((a) =>
-				!a.habit && amounts[a.id] ? [{ id: a.id, amount: amounts[a.id] }] : []
-			)
+			improve: improve.trim()
 		});
 		if (res.kind === 'ok') {
 			await onchange();
@@ -127,47 +113,6 @@
 					</ul>
 				</div>
 			{/if}
-			<div class="field activities">
-				<div class="section-head">
-					<span>What did you do in the last 30 days?</span>
-					<AddButton
-						label="Add activity"
-						popup
-						onclick={() => (editing = { sphere: sphere.key, activity: null })}
-					/>
-				</div>
-				{#each sphere.activities as a (a.id)}
-					{@const last = ofEarlier(a.answers, today)}
-					<div class="activity">
-						<div class="activity-top">
-							<span class="activity-name">{a.name}</span>
-							{#if a.habit}
-								<b>{a.days} {a.days === 1 ? 'day' : 'days'}</b>
-							{:else if last}
-								<span
-									>{fmt(last.date, { month: 'long' })}: {AMOUNTS.find(
-										([v]) => v === last.amount
-									)?.[1].toLowerCase()}</span
-								>
-							{/if}
-						</div>
-						{#if !a.habit}
-							<div class="days" role="group" aria-label={a.name}>
-								{#each AMOUNTS as [value, text] (value)}
-									<button
-										type="button"
-										class="day"
-										aria-pressed={amounts[a.id] === value}
-										onclick={() => (amounts[a.id] = value)}>{text}</button
-									>
-								{/each}
-							</div>
-						{/if}
-					</div>
-				{:else}
-					<p class="empty">List what you do for this sphere, and it's easier to judge its focus.</p>
-				{/each}
-			</div>
 			{#if PROMPTS[sphere.key]}
 				<div class="field">
 					<span id="prompts-title">What good looks like</span>
@@ -228,12 +173,9 @@
 	{/if}
 </dialog>
 
-<ActivityEditor bind:target={editing} {onchange} />
-
 <style>
 	/* The questions, which head their answers. */
-	.field > span:first-child,
-	.section-head > span {
+	.field > span:first-child {
 		font-size: 16px;
 		font-weight: 600;
 		color: var(--text);
@@ -245,12 +187,6 @@
 
 	.field {
 		gap: 8px;
-	}
-
-	.section-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
 	}
 
 	.who {
@@ -282,40 +218,6 @@
 		margin: 0;
 		font-size: 13px;
 		color: var(--muted);
-	}
-
-	.activities {
-		gap: 10px;
-	}
-
-	.activity {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.activity-top {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-	}
-
-	.activity-name {
-		font-size: 15px;
-		color: var(--text);
-		overflow-wrap: anywhere;
-	}
-
-	.activity-top > :last-child:not(.activity-name) {
-		flex: none;
-		margin-left: auto;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.activity-top b {
-		font-size: 15px;
-		font-weight: 600;
-		color: var(--text);
 	}
 
 	.visions {
@@ -367,10 +269,6 @@
 	.foot .primary {
 		flex: 1;
 		font-size: 16px;
-	}
-
-	.empty {
-		margin: 0;
 	}
 
 	.prompts {

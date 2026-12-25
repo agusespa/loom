@@ -1,11 +1,8 @@
-<!-- One sphere: how it was going at the last check-in, the visions for it and what you do for it, each edited in place. Rating it is the check-in's job. -->
+<!-- One sphere: how it was going at the last check-in and the visions for it, edited in place. Rating it is the check-in's job. -->
 <script lang="ts">
-	import AddButton from './AddButton.svelte';
-	import ActivityEditor, { type ActivityTarget } from './ActivityEditor.svelte';
-	import type { Activity, Sphere } from './api.ts';
+	import type { Sphere } from './api.ts';
 	import { fmt } from './dates.ts';
-	import Pencil from './Pencil.svelte';
-	import { AMOUNTS, FOCUS, latest, look, ofEarlier, ofMonth, SCALE } from './spheres.ts';
+	import { FOCUS, latest, look, ofEarlier, ofMonth, SCALE } from './spheres.ts';
 	import VisionList from './VisionList.svelte';
 
 	let {
@@ -26,7 +23,6 @@
 	} = $props();
 
 	let dialog = $state<HTMLDialogElement>();
-	let editing = $state.raw<ActivityTarget | null>(null);
 
 	const sphere = $derived(spheres.find((s) => s.key === target));
 	const now = $derived(sphere && latest(sphere));
@@ -42,14 +38,6 @@
 			dialog.close();
 		}
 	});
-
-	/** How much of it was done lately, in a few words. */
-	function done(a: Activity): string {
-		if (a.habit) return `${a.days} of 30 days`;
-		const last = a.answers.at(-1);
-		const amount = last && AMOUNTS.find(([v]) => v === last.amount)?.[1];
-		return last && amount ? `${amount} in ${month(last.date)}` : 'Not logged yet';
-	}
 </script>
 
 <dialog
@@ -102,51 +90,10 @@
 		</section>
 
 		{#key sphere.key}<VisionList {sphere} {color} {onchange} />{/key}
-
-		<div class="section-head">
-			<h3 class="sheet-sub">What you do for it</h3>
-			<AddButton
-				label="Add activity"
-				popup
-				onclick={() => (editing = { sphere: sphere.key, activity: null })}
-			/>
-		</div>
-		{#if !sphere.activities.length}<p class="about">Nothing listed yet.</p>{/if}
-		<ul class="activities">
-			{#each sphere.activities as a (a.id)}
-				<li>
-					<button
-						type="button"
-						aria-label="Edit {a.name}"
-						aria-haspopup="dialog"
-						onclick={() => (editing = { sphere: sphere.key, activity: a })}
-					>
-						<span class="name">{a.name}</span>
-						<span class="about">{done(a)}</span>
-						<Pencil />
-					</button>
-				</li>
-			{/each}
-		</ul>
 	{/if}
 </dialog>
 
-<ActivityEditor bind:target={editing} {onchange} />
-
 <style>
-	.section-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin: 28px 0 12px;
-	}
-
-	.section-head .sheet-sub {
-		margin: 0;
-		font-size: 18px;
-		color: var(--text);
-	}
-
 	.who {
 		display: flex;
 		align-items: center;
@@ -223,41 +170,5 @@
 		display: block;
 		font-size: 12px;
 		color: var(--muted);
-	}
-
-	.activities {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-
-	.activities li + li {
-		border-top: 0.5px solid var(--border);
-	}
-
-	.activities button {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		width: 100%;
-		min-height: 46px;
-		padding: 8px 12px 8px 0;
-		border: 0;
-		border-radius: 0;
-		text-align: left;
-	}
-
-	.activities .name {
-		flex: 1;
-		min-width: 0;
-		font-size: 15px;
-		overflow-wrap: anywhere;
-	}
-
-	.activities :global(svg) {
-		flex: none;
-		width: 16px;
-		height: 16px;
-		color: var(--faint);
 	}
 </style>

@@ -23,12 +23,11 @@ const maxImprove = 200
 
 // Sphere is a part of life, rated in a check-in once a month.
 type Sphere struct {
-	Key        string     `json:"key"`
-	Name       string     `json:"name"`
-	About      string     `json:"about"`      // what it covers
-	Visions    []Vision   `json:"visions"`    // the life you want there, in the order added
-	CheckIns   []CheckIn  `json:"check_ins"`  // oldest first, one a month at most
-	Activities []Activity `json:"activities"` // what you do for it, in the order added
+	Key      string    `json:"key"`
+	Name     string    `json:"name"`
+	About    string    `json:"about"`     // what it covers
+	Visions  []Vision  `json:"visions"`   // the life you want there, in the order added
+	CheckIns []CheckIn `json:"check_ins"` // oldest first, one a month at most
 }
 
 // CheckIn is how a sphere was going in one month.
@@ -44,8 +43,6 @@ type CheckInInput struct {
 	Score   int    `json:"score"`
 	Focus   string `json:"focus"`
 	Improve string `json:"improve"`
-	// Activities says how much of each was done. Ones left out don't change.
-	Activities []AnswerInput `json:"activities"`
 }
 
 // The spheres are fixed, in the order the app shows them. Adding one is safe:
@@ -66,13 +63,8 @@ func knownSphere(key string) bool {
 	return slices.ContainsFunc(spheres, func(sp Sphere) bool { return sp.Key == key })
 }
 
-// Spheres returns every sphere with its visions, check-ins and activities.
-// today is the current tracker day, which habit days are counted up to.
-func (s *Store) Spheres(ctx context.Context, today time.Time) ([]Sphere, error) {
-	activities, err := s.activities(ctx, today)
-	if err != nil {
-		return nil, err
-	}
+// Spheres returns every sphere with its visions and check-ins.
+func (s *Store) Spheres(ctx context.Context) ([]Sphere, error) {
 	visions, err := s.visions(ctx)
 	if err != nil {
 		return nil, err
@@ -82,7 +74,6 @@ func (s *Store) Spheres(ctx context.Context, today time.Time) ([]Sphere, error) 
 	for i := range list {
 		list[i].CheckIns = []CheckIn{}
 		list[i].Visions = append([]Vision{}, visions[list[i].Key]...)
-		list[i].Activities = append([]Activity{}, activities[list[i].Key]...)
 		index[list[i].Key] = i
 	}
 	rows, err := s.db.QueryContext(ctx, "SELECT sphere, date, score, focus, improve FROM sphere_check_ins ORDER BY date")
@@ -120,15 +111,7 @@ func (s *Store) PutCheckIn(ctx context.Context, sphere string, in CheckInInput, 
 		return CheckIn{}, invalid("improve must be at most %d characters", maxImprove)
 	}
 	c := CheckIn{Date: today.Format(time.DateOnly), Score: in.Score, Focus: in.Focus, Improve: in.Improve}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return CheckIn{}, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := recordAnswers(ctx, tx, sphere, in.Activities, c.Date); err != nil {
-		return CheckIn{}, err
-	}
-	_, err = tx.ExecContext(ctx, `
+	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO sphere_check_ins (sphere, date, score, focus, improve) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (sphere, substr(date, 1, 7)) DO UPDATE SET
 			date = excluded.date, score = excluded.score, focus = excluded.focus, improve = excluded.improve`,
@@ -136,5 +119,5 @@ func (s *Store) PutCheckIn(ctx context.Context, sphere string, in CheckInInput, 
 	if err != nil {
 		return CheckIn{}, err
 	}
-	return c, tx.Commit()
+	return c, nil
 }

@@ -1,4 +1,4 @@
-import type { Amount, CheckIn, Focus, Sphere, Spheres } from './api.ts';
+import type { CheckIn, Focus, Sphere, Spheres } from './api.ts';
 import { dayDiff } from './dates.ts';
 
 /**
@@ -46,8 +46,8 @@ export const look = (key: string) =>
 
 /**
  * What each sphere is like when it's going well, by key, to hold it against before scoring it. Only
- * for reading: nothing is answered or saved. They're about how things are, not what you do, which
- * the activities cover, and general enough to last.
+ * for reading: nothing is answered or saved. They're about how things are, not what you do, and
+ * general enough to last.
  */
 export const PROMPTS: Record<string, string[]> = {
 	health: ['I feel fit and have energy', 'I sleep well', 'I eat well'],
@@ -64,12 +64,6 @@ export const FOCUS: [Focus, string][] = [
 	['too_little', 'Too little'],
 	['right', 'About right'],
 	['too_much', 'Too much']
-];
-
-export const AMOUNTS: [Amount, string][] = [
-	['none', 'Not at all'],
-	['little', 'A little'],
-	['regular', 'Regularly']
 ];
 
 /** What each score means, so that a 7 is the same thing every month. */

@@ -13,8 +13,7 @@ const sphere = (name: string, ...check_ins: CheckIn[]): Sphere => ({
 	name,
 	about: '',
 	visions: [],
-	check_ins,
-	activities: []
+	check_ins
 });
 
 it('finds the check-in of the month and the one before', () => {

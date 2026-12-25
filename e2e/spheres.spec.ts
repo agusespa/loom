@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { ensureHabits } from './habits';
 
 // In WebKit, requests from a page under the service worker don't reach page.route.
 test.use({ serviceWorkers: 'block' });
@@ -14,8 +13,7 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 		name,
 		about: `About ${name}`,
 		check_ins: [{ date: '2026-11-10', score: 6, focus: 'right', improve: `Better ${name}` }] as CheckIn[],
-		visions: [{ id: 1, text: `Great ${name}` }],
-		activities: []
+		visions: [{ id: 1, text: `Great ${name}` }]
 	}));
 	const today = '2026-12-05';
 	await page.route('**/api/spheres', (route) => route.fulfill({ json: { spheres, today } }));
@@ -104,69 +102,6 @@ test('keeps a check-in on the server', async ({ page, request }) => {
 	await expect(mind).toContainText('To improve it: Meditate');
 	// The other specs and browsers may have rated some of the rest.
 	await expect(page.getByRole('button', { name: /check-in/ })).toContainText(/[1-7] spheres? left/);
-});
-
-test('lists what you do for a sphere, with days from a habit', async ({ page, request }) => {
-	await ensureHabits(request);
-	const { spheres, today } = await (await request.get('/api/spheres')).json();
-	for (const s of spheres)
-		for (const a of s.activities) expect((await request.delete(`/api/activities/${a.id}`)).ok()).toBe(true);
-	expect((await request.put(`/api/days/${today}/dance`, { data: { status: 'done' } })).ok()).toBe(true);
-
-	await page.goto('/spheres');
-	const creativity = page.getByRole('button', { name: /^Creativity/ });
-	await creativity.click();
-	const about = page.getByRole('dialog', { name: 'Creativity' });
-	const checkIn = about.getByRole('button', { name: /check-in$|^Check in/ });
-	await checkIn.click();
-	const sheet = page.getByRole('dialog', { name: /check-in$/ });
-	await expect(sheet.getByText('List what you do for this sphere')).toBeVisible();
-
-	// An answer given before adding another activity isn't lost.
-	await sheet.getByRole('button', { name: 'Add activity' }).click();
-	const add = page.getByRole('dialog', { name: 'Add activity' });
-	await add.getByLabel('Name').fill('Play the piano');
-	await add.getByRole('button', { name: 'Add', exact: true }).click();
-	await expect(add).toBeHidden();
-	const piano = sheet.getByRole('group', { name: 'Play the piano' });
-	await piano.getByRole('button', { name: 'A little' }).click();
-	await sheet.getByRole('button', { name: 'Add activity' }).click();
-	await add.getByLabel('Habit').selectOption('Dance');
-	await expect(add.getByLabel('Name')).toHaveValue('Dance'); // named after the habit
-	await add.getByRole('button', { name: 'Add', exact: true }).click();
-	await expect(add).toBeHidden();
-	await expect(sheet.getByText(/^[1-9]\d* days?$/)).toBeVisible();
-	await expect(sheet.getByRole('group', { name: 'Dance' })).toHaveCount(0); // nothing to answer
-	await expect(piano.getByRole('button', { name: 'A little' })).toHaveAttribute('aria-pressed', 'true');
-
-	await sheet.getByRole('button', { name: /^6,/ }).click();
-	await sheet.getByRole('button', { name: 'About right' }).click();
-	await sheet.getByRole('button', { name: 'Save' }).click();
-	await expect(sheet).toBeHidden();
-	await page.reload();
-	await creativity.click();
-	await expect(about.getByRole('button', { name: 'Edit Play the piano' })).toContainText('A little in');
-	await checkIn.click();
-	await expect(piano.getByRole('button', { name: 'A little' })).toHaveAttribute('aria-pressed', 'true');
-
-	// Unlinked from its habit, it's asked about; deleted, it's gone.
-	await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-	await expect(about.getByRole('button', { name: 'Edit Dance' })).toContainText(/\d+ of 30 days/);
-	await about.getByRole('button', { name: 'Edit Dance' }).click();
-	const edit = page.getByRole('dialog', { name: 'Edit activity' });
-	await expect(edit.getByLabel('Habit')).toHaveValue('dance');
-	await edit.getByLabel('Habit').selectOption('None');
-	await edit.getByRole('button', { name: 'Save' }).click();
-	await expect(edit).toBeHidden();
-	await checkIn.click();
-	await expect(sheet.getByRole('group', { name: 'Dance' })).toBeVisible();
-	await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-	await about.getByRole('button', { name: 'Edit Dance' }).click();
-	await edit.getByRole('button', { name: 'Delete', exact: true }).click();
-	await edit.getByRole('button', { name: 'Delete activity' }).click();
-	await expect(edit).toBeHidden();
-	await expect(about.getByText('Dance')).toHaveCount(0);
-	await expect(about.getByText('Play the piano')).toBeVisible();
 });
 
 test('adds, changes and deletes the visions for a sphere', async ({ page, request }) => {
