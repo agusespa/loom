@@ -101,27 +101,6 @@ export function due({ spheres, today }: Spheres): Sphere[] {
 	return left;
 }
 
-/** The one change the latest check-ins point to. */
-export function advice(spheres: Sphere[]): { title: string; notes: string[] } | null {
-	const rated = spheres.flatMap((s) => {
-		const c = latest(s);
-		return c ? [{ name: s.name, ...c }] : [];
-	});
-	if (!rated.length) return null;
-	const byScore = rated.toSorted((a, b) => a.score - b.score);
-	const low = byScore.find((s) => s.focus === 'too_little');
-	const high = byScore.findLast((s) => s.focus === 'too_much');
-	const eased = high ? [`${high.name} is getting more focus than it needs.`] : [];
-	if (low) {
-		return {
-			title: `Make more room for ${low.name.toLowerCase()}`,
-			notes: [...(low.improve ? [low.improve] : []), ...eased]
-		};
-	}
-	if (high) return { title: `Ease off ${high.name.toLowerCase()} a little`, notes: eased };
-	return { title: 'Your focus feels balanced', notes: ['No sphere is getting too little or too much.'] };
-}
-
 /** The wheel is drawn in a square of this size. */
 export const WHEEL = 220;
 const CENTER = WHEEL / 2;

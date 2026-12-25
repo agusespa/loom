@@ -6,7 +6,7 @@
 	import SphereCheckIn from '#lib/SphereCheckIn.svelte';
 	import SphereSheet from '#lib/SphereSheet.svelte';
 	import SphereWheel from '#lib/SphereWheel.svelte';
-	import { advice, due, FOCUS, lastCheckIn, latest, level, look } from '#lib/spheres.ts';
+	import { due, FOCUS, lastCheckIn, latest, level, look } from '#lib/spheres.ts';
 
 	let data = $state.raw<Spheres | null>(null);
 	let banner = $state<'offline' | 'expired' | { status: number } | null>(null);
@@ -21,7 +21,6 @@
 		'M3 12h1m8-9v1m8 8h1m-15.4-6.4l.7.7m12.1-.7l-.7.7M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0-1 3a2 2 0 0 1-4 0a3.5 3.5 0 0 0-1-3M9.7 17h4.6';
 
 	const left = $derived(data ? due(data) : []);
-	const tip = $derived(data && advice(data.spheres));
 	const status = $derived.by(() => {
 		if (!data) return '';
 		const last = lastCheckIn(data.spheres);
@@ -116,13 +115,6 @@
 			<SphereWheel spheres={data.spheres} onpick={(s) => (shown = s.key)} />
 		</div>
 
-		{#if tip}
-			<section class="tip" aria-label="Where to focus">
-				<h2>{tip.title}</h2>
-				{#each tip.notes as note (note)}<p>{note}</p>{/each}
-			</section>
-		{/if}
-
 		<div class="spheres">
 			{#each data.spheres as s (s.key)}
 				{@const c = latest(s)}
@@ -156,23 +148,6 @@
 <style>
 	.flower {
 		margin: 22px 0 18px;
-	}
-
-	.tip {
-		margin-bottom: 20px;
-	}
-
-	.tip h2 {
-		margin: 0 0 4px;
-		font-size: 21px;
-		line-height: 1.25;
-		letter-spacing: -0.01em;
-	}
-
-	.tip p {
-		margin: 0;
-		color: var(--muted);
-		overflow-wrap: anywhere;
 	}
 
 	.spheres {

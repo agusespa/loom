@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckIn, Focus, Sphere } from './api.ts';
-import { advice, due, lastCheckIn, level, ofEarlier, ofMonth, petal, WHEEL } from './spheres.ts';
+import { due, lastCheckIn, level, ofEarlier, ofMonth, petal, WHEEL } from './spheres.ts';
 
 const checkIn = (date: string, score = 5, focus: Focus = 'right', improve = ''): CheckIn => ({
 	date,
@@ -48,40 +48,6 @@ describe('due', () => {
 		expect(lastCheckIn(spheres)).toBe('2026-12-25');
 		expect(due({ spheres, today: '2027-01-07' })).toEqual([]);
 		expect(due({ spheres, today: '2027-01-08' })).toEqual(spheres);
-	});
-});
-
-describe('advice', () => {
-	const at = (name: string, score: number, focus: Focus, improve = '') =>
-		sphere(name, checkIn('2026-12-01', score, focus, improve));
-
-	it('needs a check-in', () => {
-		expect(advice([sphere('Health')])).toBeNull();
-	});
-
-	it('picks the lowest sphere with too little focus and the highest with too much', () => {
-		expect(
-			advice([
-				at('Mind', 2, 'right'),
-				at('Family', 4, 'too_little', 'Call'),
-				at('Love', 3, 'too_little', 'Go out'),
-				at('Health', 7, 'too_much'),
-				at('Career', 8, 'too_much')
-			])
-		).toEqual({
-			title: 'Make more room for love',
-			notes: ['Go out', 'Career is getting more focus than it needs.']
-		});
-	});
-
-	it('says what to ease off when nothing needs more', () => {
-		expect(advice([at('Career', 8, 'too_much'), at('Mind', 5, 'right')])?.title).toBe(
-			'Ease off career a little'
-		);
-	});
-
-	it('is balanced when every sphere gets the right focus', () => {
-		expect(advice([at('Mind', 5, 'right'), sphere('Love')])?.title).toBe('Your focus feels balanced');
 	});
 });
 

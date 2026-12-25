@@ -70,10 +70,10 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 	await expect(sheet).toBeHidden();
 	await expect(card).toBeHidden();
 
-	await expect(page.getByRole('heading', { name: 'Make more room for love' })).toBeVisible();
-	const tip = page.getByRole('region', { name: 'Where to focus' });
-	await expect(tip).toContainText('Plan a trip');
-	await expect(tip).toContainText('Career is getting more focus than it needs.');
+	const row = page.getByRole('button', { name: /^Love/ });
+	await expect(row).toContainText('Too little focus');
+	await expect(row).toContainText('Plan a trip');
+	await expect(page.getByRole('button', { name: /^Career/ })).toContainText('Too much focus');
 	await expect(page.getByRole('img', { name: /Health 7 out of 10, .*Love 3 out of 10/ })).toBeVisible();
 	const health = page.getByRole('button', { name: /^Health/ });
 	await expect(health).toContainText('Better Health'); // left as it was last month
@@ -89,7 +89,7 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(love.getByRole('region', { name: 'Last check-in' })).toContainText('Almost all I want');
 	await love.getByRole('button', { name: 'Close' }).click();
-	await expect(page.getByRole('heading', { name: 'Ease off career a little' })).toBeVisible();
+	await expect(row).not.toContainText('Too little focus');
 	expect(spheres.every((s) => s.check_ins.length === 2)).toBe(true);
 });
 
