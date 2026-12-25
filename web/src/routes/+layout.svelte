@@ -115,14 +115,18 @@
 		color: var(--tab-current);
 	}
 
-	/* viewBox is cropped to the drawing so padding alone sets the spacing. */
+	/*
+	 * viewBox is cropped to the drawing. At 22px the tallest icon, the flower, is as tall as Gympass's
+	 * tallest; the margin makes up its 24px icon row, so both bars are the same height.
+	 */
 	.tabs svg {
-		width: 24px;
-		height: 24px;
+		width: 22px;
+		height: 22px;
+		margin: 1px 0;
 		overflow: visible; /* the flower's petals reach the edge */
 		fill: none;
 		stroke: currentColor;
-		stroke-width: 1.6;
+		stroke-width: 1.7;
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
