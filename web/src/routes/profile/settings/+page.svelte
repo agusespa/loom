@@ -36,17 +36,12 @@
 </script>
 
 <main>
-	<div class="band band-top">
+	<div class="band band-top slim">
 		<header class="top">
-			<div class="top-mid">
-				<div class="week-nav">
-					<button class="nav back" aria-label="Back to Profile" onclick={back}>
-						<svg class="chev" viewBox="0 0 9 14" aria-hidden="true"><path d="M7.5 1.5 2 7l5.5 5.5" /></svg>
-						Profile
-					</button>
-				</div>
-				<h1>Settings</h1>
-			</div>
+			<button class="nav back" aria-label="Back to Profile" onclick={back}>
+				<svg class="chev" viewBox="0 0 9 14" aria-hidden="true"><path d="M7.5 1.5 2 7l5.5 5.5" /></svg>
+			</button>
+			<h1>Settings</h1>
 		</header>
 	</div>
 
@@ -72,10 +67,18 @@
 </main>
 
 <style>
+	/* A finger-sized tap area around the arrow, which lines up with the page column. */
 	.back {
 		align-items: center;
-		gap: 6px;
-		font: inherit;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		padding: 0;
+		margin: -5px -16px -5px -18px;
+	}
+	.back .chev {
+		width: 11px;
+		height: 17px;
 	}
 	.note {
 		margin: 8px 0 0;

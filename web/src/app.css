@@ -154,6 +154,17 @@ h1 {
 .band-top:has(+ .band-rest) {
 	padding-bottom: 10px;
 }
+/* Every tab but Habits: the title and what goes with it on one line. */
+.band-top.slim {
+	/* The title's line box has more room above the letters than the week line, so it can start higher. */
+	padding-top: calc(env(safe-area-inset-top) + var(--top-gap) - 4px);
+	padding-bottom: 10px;
+}
+.slim h1 {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+}
 .band-rest .cards {
 	margin-top: 6px;
 }
@@ -890,7 +901,8 @@ h1 {
 	stroke-linecap: round;
 }
 .band-status {
-	margin-left: 7px; /* undoes the week line's room for its back arrow */
+	flex: none;
+	font-size: 14px;
 }
 .empty-list {
 	font-size: 13px;

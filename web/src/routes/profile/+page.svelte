@@ -62,11 +62,9 @@
 <PullToRefresh onrefresh={load} />
 
 <main>
-	<div class="band band-top">
+	<div class="band band-top slim">
 		<header class="top">
-			<div class="top-mid">
-				<h1>Profile</h1>
-			</div>
+			<h1>Profile</h1>
 			<a class="settings" href="/profile/settings" aria-label="Settings">
 				<svg viewBox="0 0 24 24" aria-hidden="true">
 					<circle cx="12" cy="12" r="3" />
@@ -124,13 +122,6 @@
 </main>
 
 <style>
-	/* As tall as the other tabs' headers, which have a line above the title. */
-	.top {
-		min-height: 56px;
-	}
-	h1 {
-		margin: 0;
-	}
 	.year-nav {
 		display: flex;
 		align-items: center;
@@ -155,7 +146,8 @@
 		place-items: center;
 		width: 44px;
 		height: 44px;
-		margin-right: -10px; /* lines the drawing up with the page column */
+		/* The tap area spills past the slim header; the drawing lines up with the page column. */
+		margin: -5px -10px -5px 0;
 		color: #fff;
 	}
 	.settings svg {

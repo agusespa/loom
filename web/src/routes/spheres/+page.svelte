@@ -58,12 +58,10 @@
 {/if}
 
 <main>
-	<div class="band band-top">
+	<div class="band band-top slim">
 		<header class="top">
-			<div class="top-mid">
-				<div class="week-nav muted small"><span class="band-status">{status}&nbsp;</span></div>
-				<h1>Spheres</h1>
-			</div>
+			<h1>Spheres</h1>
+			<span class="band-status muted">{status}</span>
 		</header>
 	</div>
 
