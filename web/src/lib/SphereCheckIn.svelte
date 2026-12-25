@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { failureText, putCheckIn, type Focus, type Sphere } from './api.ts';
 	import { fmt } from './dates.ts';
+	import { openSheet } from './sheet.ts';
 	import { FOCUS, latest, look, ofEarlier, ofMonth, SCALE } from './spheres.ts';
 
 	let {
@@ -35,7 +36,7 @@
 		if (!dialog) return;
 		if (target && !dialog.open) {
 			show(0);
-			dialog.showModal();
+			openSheet(dialog);
 		} else if (!target && dialog.open) {
 			dialog.close();
 		}
@@ -93,7 +94,7 @@
 		<form class="habit-form" onsubmit={submit}>
 			<header class="sheet-head">
 				<button type="button" class="cancel" disabled={saving} onclick={close}>Close</button>
-				<h2 id="check-in-title">{fmt(today, { month: 'long' })} check-in</h2>
+				<h2 id="check-in-title" tabindex="-1">{fmt(today, { month: 'long' })} check-in</h2>
 				{#if target.length > 1}<span class="step">{index + 1} of {target.length}</span>{/if}
 			</header>
 			<div class="who">

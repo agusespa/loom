@@ -2,6 +2,7 @@
 <script lang="ts">
 	import type { Sphere } from './api.ts';
 	import { fmt } from './dates.ts';
+	import { openSheet } from './sheet.ts';
 	import { FOCUS, latest, look, ofEarlier, ofMonth, SCALE } from './spheres.ts';
 	import VisionList from './VisionList.svelte';
 
@@ -32,7 +33,7 @@
 	$effect(() => {
 		if (!dialog) return;
 		if (target && !dialog.open) {
-			dialog.showModal();
+			openSheet(dialog);
 			dialog.scrollTop = 0;
 		} else if (!target && dialog.open) {
 			dialog.close();
@@ -54,7 +55,7 @@
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
 				</span>
 				<div>
-					<h2 id="sphere-title">{sphere.name}</h2>
+					<h2 id="sphere-title" tabindex="-1">{sphere.name}</h2>
 					<p class="about">{sphere.about}</p>
 				</div>
 			</div>

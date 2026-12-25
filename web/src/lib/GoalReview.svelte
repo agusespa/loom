@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { failureText, updateGoal, type Goal, type Outcome } from './api.ts';
 	import { fmt, pct } from './dates.ts';
+	import { openSheet } from './sheet.ts';
 	import { OUTCOME_LABEL, OUTCOMES, withResult } from './goals.ts';
 
 	let {
@@ -55,7 +56,7 @@
 			year = review.year;
 			skipped = 0;
 			show(0);
-			dialog.showModal();
+			openSheet(dialog);
 		} else if (!open && dialog.open) {
 			dialog.close();
 		}
@@ -131,7 +132,7 @@
 			{#if goal}
 				<button type="button" class="cancel" disabled={saving} onclick={close}>Close</button>
 			{/if}
-			<h2 id="review-title">Review {year}</h2>
+			<h2 id="review-title" tabindex="-1">Review {year}</h2>
 			{#if goal}
 				<button type="submit" class="primary" disabled={saving || !outcome || carryOn === null}>Next</button>
 			{:else}

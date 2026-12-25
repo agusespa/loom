@@ -14,6 +14,7 @@
 		type SaveResult,
 		type Weekday
 	} from './api.ts';
+	import { openSheet } from './sheet.ts';
 
 	let {
 		open = $bindable(),
@@ -76,7 +77,7 @@
 	$effect(() => {
 		if (!dialog) return;
 		if (open && !dialog.open) {
-			dialog.showModal();
+			openSheet(dialog);
 			editing = null;
 			adding = false;
 			error = null;
@@ -91,7 +92,7 @@
 		if (!detail) return;
 		if (open && (adding || current)) {
 			if (!detail.open) {
-				detail.showModal();
+				openSheet(detail);
 				detail.scrollTop = 0;
 			}
 		} else if (detail.open) detail.close();
@@ -192,7 +193,7 @@
 	<form class="habit-form" onsubmit={submit}>
 		<header class="sheet-head">
 			<button type="button" class="cancel" disabled={saving} onclick={close}>Cancel</button>
-			<h2 id="detail-title">{h ? 'Edit habit' : 'Add habit'}</h2>
+			<h2 id="detail-title" tabindex="-1">{h ? 'Edit habit' : 'Add habit'}</h2>
 			<button type="submit" class="primary" disabled={saving || !form.name.trim() || !validTarget}
 				>{h ? 'Save' : 'Add'}</button
 			>
@@ -287,7 +288,7 @@
 
 <dialog class="sheet" bind:this={dialog} onclose={() => (open = false)} aria-labelledby="habits-title">
 	<header class="sheet-head">
-		<h2 id="habits-title">Habits</h2>
+		<h2 id="habits-title" tabindex="-1">Habits</h2>
 		<button type="button" class="primary" onclick={() => (open = false)}>Done</button>
 	</header>
 	{#if error && !editing && !adding}<p class="sheet-error" role="alert">{error}</p>{/if}

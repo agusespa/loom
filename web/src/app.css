@@ -1030,6 +1030,10 @@ body:has(.sheet[open]) {
 	font-size: 19px;
 	letter-spacing: -0.01em;
 }
+/* Focused when the sheet opens, but not something to act on. */
+.sheet-head h2:focus {
+	outline: none;
+}
 .sheet-sub {
 	margin: 24px 0 8px;
 	font-size: 13px;

@@ -35,6 +35,10 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 	const sheet = page.getByRole('dialog', { name: 'December check-in' });
 	const next = sheet.getByRole('button', { name: 'Next', exact: true });
 	await expect(sheet.getByText('1 of 8')).toBeVisible();
+	// Opening it doesn't highlight a button.
+	const title = sheet.getByRole('heading', { name: 'December check-in' });
+	await expect(title).toBeFocused();
+	await expect(title).toHaveCSS('outline-style', 'none');
 	await expect(sheet.getByText('November: 6')).toBeVisible();
 	await expect(sheet.getByRole('list', { name: 'Your vision' })).toContainText('Great Health');
 	await sheet.getByRole('button', { name: '7, Solid, coasting' }).click();
@@ -77,6 +81,7 @@ test('checks in on every sphere, then changes one', async ({ page }) => {
 	// One sphere can be changed on its own, from the list or its petal.
 	await page.locator('[data-sphere=love]').click();
 	const love = page.getByRole('dialog', { name: 'Love' });
+	await expect(love.getByRole('heading', { name: 'Love', exact: true })).toBeFocused();
 	await expect(love.getByRole('region', { name: 'Last check-in' })).toContainText('Plan a trip');
 	await love.getByRole('button', { name: 'Change December check-in' }).click();
 	await sheet.getByRole('button', { name: /^9,/ }).click();

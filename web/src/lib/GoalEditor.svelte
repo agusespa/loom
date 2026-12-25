@@ -18,6 +18,7 @@
 		type YearResult
 	} from './api.ts';
 	import { fmt, pct } from './dates.ts';
+	import { openSheet } from './sheet.ts';
 	import { closingYear, OUTCOME_LABEL, OUTCOMES, withResult } from './goals.ts';
 
 	let {
@@ -88,7 +89,7 @@
 		progressChanged = false;
 		confirmDelete = false;
 		error = null;
-		if (!dialog.open) dialog.showModal();
+		if (!dialog.open) openSheet(dialog);
 		dialog.scrollTop = 0;
 	});
 
@@ -153,7 +154,7 @@
 		<form class="habit-form" onsubmit={submit}>
 			<header class="sheet-head">
 				<button type="button" class="cancel" disabled={saving} onclick={close}>Cancel</button>
-				<h2 id="goal-title">{goal ? 'Edit goal' : 'Add goal'}</h2>
+				<h2 id="goal-title" tabindex="-1">{goal ? 'Edit goal' : 'Add goal'}</h2>
 				<button type="submit" class="primary" disabled={saving || !valid}>{goal ? 'Save' : 'Add'}</button>
 			</header>
 			<label class="field">

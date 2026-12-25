@@ -91,12 +91,14 @@ test('adds, changes, archives and deletes a habit', async ({ page, request }) =>
 	await page.getByRole('button', { name: 'Edit habits', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'Habits' });
 	await expect(sheet).toBeVisible();
+	await expect(sheet.getByRole('heading', { name: 'Habits' })).toBeFocused(); // not a button
 	await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
 	await expect(sheet).toHaveCSS('width', `${page.viewportSize()!.width}px`);
 
 	// Add Guitar, 2 a week. The target is never preselected or reduced.
 	await sheet.getByRole('button', { name: '+ Add habit' }).click();
 	const add = page.getByRole('dialog', { name: 'Add habit' });
+	await expect(add.getByLabel('Name')).toBeFocused();
 	await add.getByLabel('Name').fill('Guitar');
 	const target = add.getByLabel('Days per week');
 	await expect(target).toHaveValue('');
@@ -115,6 +117,7 @@ test('adds, changes, archives and deletes a habit', async ({ page, request }) =>
 	const detail = page.getByRole('dialog', { name: 'Edit habit' });
 	await expect(page.getByRole('rowheader').nth(1)).toContainText('Guitar');
 	await sheet.getByRole('button', { name: 'Edit Guitar' }).click();
+	await expect(detail.getByRole('heading', { name: 'Edit habit' })).toBeFocused();
 	await expect(detail.getByText('Automations know it as')).toContainText('guitar');
 	await expect(detail.getByLabel('Days per week')).toHaveValue('2');
 	await detail.getByLabel('Days per week').fill('5');

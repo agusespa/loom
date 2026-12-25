@@ -19,6 +19,7 @@ test('adds a goal, tracks its progress, closes and deletes it', async ({ page })
 	await page.getByRole('button', { name: 'Add short-term goal' }).click();
 	const add = page.getByRole('dialog', { name: 'Add goal' });
 	await expect(add.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+	await expect(add.getByLabel('Name')).toBeFocused();
 	await add.getByLabel('Name').fill('Bench 100 kg');
 	await add.getByLabel('Due').fill('2020-03-31');
 	await add.getByRole('button', { name: 'High' }).click();
@@ -31,6 +32,7 @@ test('adds a goal, tracks its progress, closes and deletes it', async ({ page })
 
 	await goal.click();
 	const edit = page.getByRole('dialog', { name: 'Edit goal' });
+	await expect(edit.getByRole('heading', { name: 'Edit goal' })).toBeFocused(); // not a button
 	await expect(edit.getByText('Not tracked')).toBeVisible();
 	await edit.getByLabel('Progress').fill('60');
 	await edit.getByRole('button', { name: 'Save' }).click();
@@ -135,6 +137,8 @@ test.describe('year-end review', () => {
 		await card.click();
 		const sheet = page.getByRole('dialog', { name: 'Review 2027' });
 		const next = sheet.getByRole('button', { name: 'Next', exact: true });
+
+		await expect(sheet.getByRole('heading', { name: 'Review 2027' })).toBeFocused();
 
 		// A short-term goal needs both answers, and a new due date to carry on.
 		await expect(sheet.getByText('Bench 100 kg')).toBeVisible();
