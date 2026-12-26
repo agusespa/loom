@@ -15,6 +15,9 @@ export default defineConfig({
     ...devices["iPhone 13"],
     // "Today" depends on the server's TIMEZONE; pin the browser to the same zone.
     timezoneId: "Europe/Stockholm",
+    // Requests a service worker handles can get past page.route (they do in WebKit), so only the
+    // tests about the worker allow it.
+    serviceWorkers: "block",
     trace: "retain-on-failure",
   },
   projects: [

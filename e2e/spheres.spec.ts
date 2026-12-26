@@ -1,8 +1,5 @@
 import { test, expect } from '@playwright/test';
 
-// In WebKit, requests from a page under the service worker don't reach page.route.
-test.use({ serviceWorkers: 'block' });
-
 const NAMES = ['Health', 'Mind', 'Career', 'Finances', 'Creativity', 'Love', 'Family', 'Friends and fun'];
 
 test('checks in on every sphere, then changes one', async ({ page }) => {

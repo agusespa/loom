@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { ensureHabits } from "./habits";
 
+test.use({ serviceWorkers: "allow" });
+
 /** Load the app and wait for the service worker to control the page. */
 async function openApp(page: Page) {
   await page.goto("/");
